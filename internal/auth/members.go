@@ -115,7 +115,7 @@ func (s *Service) Members(ctx context.Context, session Session) ([]Member, error
 	return result, err
 }
 func (s *Service) ChangeRole(ctx context.Context, session Session, memberID uuid.UUID, role policy.Role, version int64) error {
-	if role != policy.Admin && role != policy.Member && role != policy.Viewer {
+	if version < 1 || (role != policy.Admin && role != policy.Member && role != policy.Viewer) {
 		return ErrInvalid
 	}
 	return s.InTenant(ctx, session, policy.MemberInvite, "", func(tx database.TenantTx, actor policy.Actor) error {

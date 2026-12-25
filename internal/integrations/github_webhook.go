@@ -1,10 +1,12 @@
 package integrations
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"strings"
 	"time"
 
@@ -54,6 +56,76 @@ type githubPayload struct {
 	} `json:"check_run"`
 }
 
+// ParseGitHubWebhook validates a delivery whose signature was already verified. It
+// returns the repository it names and only the evidence that may be stored.
+func ParseGitHubWebhook(event string, body []byte, now time.Time) (githubRepository, []byte, error) {
+	var payload githubPayload
+	if json.Unmarshal(body, &payload) != nil {
+		return payload.Repository, nil, ErrWebhook
+	}
+	var stamp time.Time
+	switch event {
+	case "pull_request":
+		if payload.PullRequest == nil {
+			return payload.Repository, nil, ErrWebhook
+		}
+		if payload.PullRequest.Number < 1 || (payload.PullRequest.State != "open" && payload.PullRequest.State != "closed") {
+			return payload.Repository, nil, ErrWebhook
+		}
+		stamp = payload.PullRequest.UpdatedAt
+	case "issues":
+		if payload.Issue == nil {
+			return payload.Repository, nil, ErrWebhook
+		}
+		if payload.Issue.Number < 1 || (payload.Issue.State != "open" && payload.Issue.State != "closed") {
+			return payload.Repository, nil, ErrWebhook
+		}
+		stamp = payload.Issue.UpdatedAt
+	case "check_run":
+		if payload.CheckRun == nil {
+			return payload.Repository, nil, ErrWebhook
+		}
+		if len(payload.CheckRun.PullRequests) > 100 {
+			return payload.Repository, nil, ErrWebhook
+		}
+		stamp = payload.CheckRun.CompletedAt
+		if stamp.IsZero() {
+			stamp = payload.CheckRun.StartedAt
+		}
+	case "ping":
+		if payload.Zen == "" {
+			return payload.Repository, nil, ErrWebhook
+		}
+	}
+	if event != "ping" && (stamp.IsZero() || stamp.Before(now.Add(-7*24*time.Hour)) || stamp.After(now.Add(30*time.Second))) {
+		return payload.Repository, nil, ErrWebhook
+	}
+	if event == "ping" {
+		// ping.hook.config can echo the private callback URL; keep nothing.
+		return payload.Repository, []byte(`{}`), nil
+	}
+	// Unmodeled fields are dropped, so credentials cannot enter JSONB.
+	stored, e := json.Marshal(payload)
+	if e != nil || !storable(stored) {
+		return payload.Repository, nil, ErrWebhook
+	}
+	return payload.Repository, stored, nil
+}
+
+// storable reports whether no string in valid JSON holds NUL, which JSONB refuses.
+func storable(data []byte) bool {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	for {
+		token, e := decoder.Token()
+		if e != nil {
+			return errors.Is(e, io.EOF)
+		}
+		if text, ok := token.(string); ok && strings.ContainsRune(text, 0) {
+			return false
+		}
+	}
+}
+
 func (g *GitHub) Receive(ctx context.Context, routing, delivery, event, signature string, body []byte) error {
 	if !g.Config.enabled() || len(routing) > 1000 || len(routing) < 100 || len(body) > 1<<20 {
 		return auth.ErrNotFound
@@ -101,56 +173,12 @@ func (g *GitHub) Receive(ctx context.Context, routing, delivery, event, signatur
 		if e = VerifyGitHubSignature(string(secret), signature, body); e != nil {
 			return e
 		}
-		var payload githubPayload
-		if json.Unmarshal(body, &payload) != nil || payload.Repository.ID != repoID || !strings.EqualFold(payload.Repository.FullName, repoName) {
-			return ErrWebhook
-		}
-		var stamp time.Time
-		switch event {
-		case "pull_request":
-			if payload.PullRequest == nil {
-				return ErrWebhook
-			}
-			if payload.PullRequest.Number < 1 || (payload.PullRequest.State != "open" && payload.PullRequest.State != "closed") {
-				return ErrWebhook
-			}
-			stamp = payload.PullRequest.UpdatedAt
-		case "issues":
-			if payload.Issue == nil {
-				return ErrWebhook
-			}
-			if payload.Issue.Number < 1 || (payload.Issue.State != "open" && payload.Issue.State != "closed") {
-				return ErrWebhook
-			}
-			stamp = payload.Issue.UpdatedAt
-		case "check_run":
-			if payload.CheckRun == nil {
-				return ErrWebhook
-			}
-			if len(payload.CheckRun.PullRequests) > 100 {
-				return ErrWebhook
-			}
-			stamp = payload.CheckRun.CompletedAt
-			if stamp.IsZero() {
-				stamp = payload.CheckRun.StartedAt
-			}
-		case "ping":
-			if payload.Zen == "" {
-				return ErrWebhook
-			}
-		}
-		if event != "ping" && (stamp.IsZero() || stamp.Before(time.Now().Add(-7*24*time.Hour)) || stamp.After(time.Now().Add(30*time.Second))) {
-			return ErrWebhook
-		}
-
-		// Retain only modeled evidence. In particular ping.hook.config can echo
-		// the private callback URL; routing credentials must never enter JSONB.
-		stored, e := json.Marshal(payload)
+		repository, stored, e := ParseGitHubWebhook(event, body, time.Now())
 		if e != nil {
-			return ErrWebhook
+			return e
 		}
-		if event == "ping" {
-			stored = []byte(`{}`)
+		if repository.ID != repoID || !strings.EqualFold(repository.FullName, repoName) {
+			return ErrWebhook
 		}
 		// Delivery headers are unsigned: also reject the same signed body under a changed ID.
 		var duplicate bool

@@ -172,6 +172,9 @@ func UpdateTx(ctx context.Context, tx database.TenantTx, actor policy.Actor, id 
 }
 
 func (s *Store) DeleteTask(ctx context.Context, session auth.Session, id uuid.UUID, version int64) error {
+	if version < 1 {
+		return auth.ErrInvalid
+	}
 	return s.Auth.InTenant(ctx, session, policy.TaskWrite, "", func(tx database.TenantTx, actor policy.Actor) error {
 		old, err := getTask(ctx, tx, id)
 		if err != nil {

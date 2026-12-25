@@ -120,3 +120,45 @@ None.
 | Same suite with application workspace filters removed | 27 pass, 1 intentional skip |
 
 Frontend checks were not repeated, because no frontend file changed.
+
+## Phase 3: input validation
+
+### Added
+
+- `TestEveryJSONEndpointRejectsInvalidInput`: missing fields, wrong types, unknown
+  fields, malformed and oversized JSON, boundary lengths, NUL and invalid UTF-8.
+- `TestTextIsStoredExactly`: Unicode, SQL and HTML/script text is stored and returned
+  unchanged.
+- `TestInvalidPathsAndQueriesAreRejected`, `TestUploadsRejectInvalidFields` (type,
+  magic bytes, size, path traversal names) and
+  `TestSignedWebhooksWithInvalidContentAreRefused`.
+- `FuzzDecodeAgentOutput` and `FuzzParseGitHubWebhook`, with seed tests.
+
+### Bugs found and fixed
+
+| Bug | Reproducing test |
+|---|---|
+| A NUL character caused a 500 in projects, tasks, search, transcript search and signed webhooks | `TestEveryJSONEndpointRejectsInvalidInput`, `TestInvalidPathsAndQueriesAreRejected`, `TestSignedWebhooksWithInvalidContentAreRefused` |
+| Invalid UTF-8 caused a 500 in transcript search and recording titles | `TestInvalidPathsAndQueriesAreRejected`, `TestUploadsRejectInvalidFields` |
+| Length limits counted bytes, so names in many non-Latin scripts were refused early (project, task, workspace, channel and recording names) | `TestTextIsStoredExactly`, `TestEveryJSONEndpointRejectsInvalidInput` |
+| A version of 0 or less returned 409 instead of 400 when changing a role or deleting a project or task | `TestEveryJSONEndpointRejectsInvalidInput` |
+
+### Results
+
+| Check | Result |
+|---|---|
+| `go vet`, unit tests with `-race`, golangci-lint, database integration | Pass |
+| Auth integration, 33 tests | 32 pass, 1 intentional skip |
+| Same suite with application workspace filters removed | 32 pass, 1 intentional skip |
+| Fuzzing, agent output (30 s) | About 209,000 inputs, no failures |
+| Fuzzing, GitHub webhooks (20 s) | About 293,000 inputs, no failures |
+
+Frontend checks were not repeated, because no frontend file changed.
+
+### Known gaps
+
+- Chat messages and briefs (8000) and search queries (500) are still limited in UTF-8
+  bytes, partly by database checks, so long non-English text is refused early. For
+  briefs and search the contract says characters. Fixing this needs a migration.
+- The 64 KiB JSON body limit refuses some long non-ASCII task descriptions that the
+  contract's 32000 characters allow.

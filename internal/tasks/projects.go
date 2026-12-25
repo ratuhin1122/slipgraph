@@ -74,6 +74,9 @@ func (s *Store) UpdateProject(ctx context.Context, session auth.Session, id uuid
 	return result, err
 }
 func (s *Store) DeleteProject(ctx context.Context, session auth.Session, id uuid.UUID, version int64) error {
+	if version < 1 {
+		return auth.ErrInvalid
+	}
 	return s.Auth.InTenant(ctx, session, policy.ProjectWrite, "", func(tx database.TenantTx, actor policy.Actor) error {
 		if err := projectLock(ctx, tx, id, false); err != nil {
 			return err

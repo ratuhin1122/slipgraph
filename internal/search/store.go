@@ -6,7 +6,6 @@ import (
 	"errors"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -28,7 +27,7 @@ type Result struct {
 func (s *Store) Request(ctx context.Context, session auth.Session, query, kind string) (Result, error) {
 	out := Result{Items: []Hit{}, Claims: []Claim{}}
 	query = strings.TrimSpace(query)
-	if query == "" || len(query) > 500 || !utf8.ValidString(query) || (kind != "search" && kind != "ask") {
+	if query == "" || len(query) > 500 || !auth.ValidText(query, 500) || (kind != "search" && kind != "ask") {
 		return out, auth.ErrInvalid
 	}
 	if e := s.Auth.Rate(ctx, "search:request:"+session.WorkspaceID.String(), session.User.ID.String(), 30, time.Minute); e != nil {

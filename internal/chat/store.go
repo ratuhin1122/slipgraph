@@ -140,7 +140,7 @@ func (s *Store) Channels(ctx context.Context, session auth.Session) ([]Channel, 
 func (s *Store) CreateChannel(ctx context.Context, session auth.Session, name string) (Channel, error) {
 	name = strings.TrimSpace(name)
 	var result Channel
-	if len(name) == 0 || len(name) > 80 || strings.ContainsAny(name, "\r\n\x00") {
+	if name == "" || !auth.ValidText(name, 80) || strings.ContainsAny(name, "\r\n") {
 		return result, auth.ErrInvalid
 	}
 	if err := s.Auth.Rate(ctx, "chat:channel:"+session.WorkspaceID.String(), session.User.ID.String(), 20, time.Hour); err != nil {

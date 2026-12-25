@@ -294,7 +294,7 @@ func (s *Store) Get(ctx context.Context, session auth.Session, id uuid.UUID) (Pr
 }
 func (s *Store) Decide(ctx context.Context, session auth.Session, id uuid.UUID, version int64, expected, reason string, approve bool) (Proposal, error) {
 	var p Proposal
-	if version < 1 || len(expected) != 64 || (!approve && (strings.TrimSpace(reason) == "" || len(reason) > 1000 || strings.ContainsRune(reason, 0))) {
+	if version < 1 || len(expected) != 64 || (!approve && (strings.TrimSpace(reason) == "" || !auth.ValidText(reason, 1000))) {
 		return p, auth.ErrInvalid
 	}
 	err := s.Auth.InTenant(ctx, session, policy.ProposalDecide, "", func(tx database.TenantTx, a policy.Actor) error {

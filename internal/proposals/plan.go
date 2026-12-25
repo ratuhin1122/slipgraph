@@ -38,7 +38,7 @@ func (t PlanTask) input() tasks.TaskInput {
 	return tasks.TaskInput{Title: t.Title, Description: t.Description, Status: "todo", Start: t.Start, Due: t.Due, EstimateMinutes: t.EstimateMinutes, Milestone: t.Milestone}
 }
 func (p CreatePlan) Validate() bool {
-	if strings.TrimSpace(p.Name) == "" || len(p.Name) > 200 || len(p.Description) > 4000 || strings.ContainsRune(p.Name+p.Description, 0) || !validDates(p.Start, p.Start) || len(p.Tasks) < 1 || len(p.Tasks) > 20 || len(p.Dependencies) > 60 {
+	if strings.TrimSpace(p.Name) == "" || !auth.ValidText(p.Name, 200) || !auth.ValidText(p.Description, 4000) || !validDates(p.Start, p.Start) || len(p.Tasks) < 1 || len(p.Tasks) > 20 || len(p.Dependencies) > 60 {
 		return false
 	}
 	if p.LaunchDue != nil && !validDates(p.Start, *p.LaunchDue) {
@@ -47,7 +47,7 @@ func (p CreatePlan) Validate() bool {
 	graph := risk.Plan{Start: p.Start, LaunchDue: p.LaunchDue}
 	seen := map[string]bool{}
 	for _, t := range p.Tasks {
-		if t.Key == "" || seen[t.Key] || !validDates(t.Start, t.Due) || t.Start.Before(p.Start) || !tasks.ValidInput(t.input()) || strings.TrimSpace(t.Title) == "" || strings.ContainsRune(t.Title+t.Description, 0) {
+		if t.Key == "" || seen[t.Key] || !validDates(t.Start, t.Due) || t.Start.Before(p.Start) || !tasks.ValidInput(t.input()) || strings.TrimSpace(t.Title) == "" {
 			return false
 		}
 		seen[t.Key] = true

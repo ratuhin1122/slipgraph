@@ -12,6 +12,7 @@ import (
 	"net/mail"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 func emailAddress(value string) (string, error) {
@@ -23,7 +24,13 @@ func emailAddress(value string) (string, error) {
 	return value, nil
 }
 func name(value string) bool {
-	return len(strings.TrimSpace(value)) > 0 && len(value) <= 100 && !strings.ContainsAny(value, "\r\n\x00")
+	return strings.TrimSpace(value) != "" && ValidText(value, 100) && !strings.ContainsAny(value, "\r\n")
+}
+
+// ValidText reports whether Postgres can store value and it has at most limit
+// characters. Limits count characters, not bytes, as the API contract does.
+func ValidText(value string, limit int) bool {
+	return utf8.ValidString(value) && !strings.ContainsRune(value, 0) && utf8.RuneCountInString(value) <= limit
 }
 func conflict(err error) error {
 	var pgErr *pgconn.PgError
