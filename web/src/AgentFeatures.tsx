@@ -6,7 +6,7 @@ import { api, dataOrThrow } from './api/client';
 import type { components } from './api/schema.gen';
 import { useSession } from './auth-context';
 export type AgentRun = components['schemas']['AgentRun'];
-const safe = (value: string) => DOMPurify.sanitize(value, { ALLOWED_TAGS: [], ALLOWED_ATTR: [], RETURN_DOM_FRAGMENT: true }).textContent ?? '';
+const safe = (value: string) => DOMPurify.sanitize(value, { ALLOWED_TAGS: [], ALLOWED_ATTR: [], RETURN_DOM_FRAGMENT: true })?.textContent ?? '';
 export function AgentNotice({ runId }: { runId: string }) {
  const session = useSession(); const cache = useQueryClient(); const [task, setTask] = useState(''); const [days, setDays] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
  const query = useQuery({ queryKey: [session.workspace_id, 'agent-run', runId], queryFn: async () => dataOrThrow(await api.GET('/agent-runs/{runId}', { params: { path: { runId } } })), refetchInterval: 5000 });

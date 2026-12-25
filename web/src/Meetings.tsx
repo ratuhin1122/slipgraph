@@ -6,7 +6,7 @@ import { api, dataOrThrow } from './api/client';
 import { useSession } from './auth-context';
 import type { components } from './api/schema.gen';
 type Meeting = components['schemas']['Meeting'];
-const clean = (s: string) => DOMPurify.sanitize(s, { ALLOWED_TAGS: [], ALLOWED_ATTR: [], RETURN_DOM_FRAGMENT: true }).textContent ?? '';
+const clean = (s: string) => DOMPurify.sanitize(s, { ALLOWED_TAGS: [], ALLOWED_ATTR: [], RETURN_DOM_FRAGMENT: true })?.textContent ?? '';
 function timestamp(ms: number) { const total = Math.floor(ms / 1000); return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0'); }
 export function Meetings() {
  const session = useSession(); const navigate = useNavigate(); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
