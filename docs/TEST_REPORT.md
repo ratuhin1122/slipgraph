@@ -38,3 +38,49 @@ Skipped: `TestSearchBenchmark` is an opt-in 100,000-item performance benchmark.
 - Go 1.27.0 on the development host contains the 19 vulnerabilities above. Builds
   should use 1.27.5 or later, or 1.26.12 or later. CI and the Docker image already
   follow the latest 1.26 patch.
+
+## Phase 1: authentication and permissions
+
+### Added
+
+- `api/endpoint-access.json` holds the literal expected status of all 68 OpenAPI
+  operations for five callers: admin, member, viewer, anonymous and the admin of
+  another workspace (340 combinations). `TestEveryEndpointForEveryRole` sends each
+  request. `TestEveryOpenAPIOperationHasExpectedAccessForEveryRole` needs no Docker
+  and fails CI when an operation has no expected access.
+- Seven HTTP test groups: expired, revoked and tampered sessions; CSRF binding; login
+  lockout; signup rate limit; invitations; role escalation; password reset tokens.
+
+### Bugs found and fixed
+
+| Bug | Reproducing test |
+|---|---|
+| Refreshing without a refresh cookie returned 403 instead of 401. Access was refused either way. | `TestEveryEndpointForEveryRole/refresh/anonymous` |
+
+### Results
+
+The first full run failed twice; neither failure was an application bug:
+
+- `mapGitHubIssue/admin` returned 404 because the matrix had already disconnected
+  GitHub. The matrix now restores connections before each request.
+- golangci-lint reported an unused assignment in an existing integration test. The
+  baseline and CI did not lint files with the `integration` tag; they now do.
+
+After these test and lint changes, the affected tests and lint were rerun and passed.
+The other tests were not repeated, because no application code changed after that run.
+
+| Check | Result |
+|---|---|
+| `go vet`, unit tests with `-race`, database integration | Pass |
+| Auth integration, 24 tests | 23 pass, 1 intentional skip |
+| Same suite with application workspace filters removed | 23 pass, 1 intentional skip |
+| golangci-lint, including integration tests | Pass, 0 issues |
+| Frontend typecheck, lint, tests | Pass |
+
+### Notes
+
+- Password reset has no HTTP endpoint, so its tokens are tested at the service API.
+- Once, when three test programs started together, testcontainers failed to find
+  Docker ("rootless Docker is not supported on Windows"). It has not recurred with
+  staggered starts. This is a local setup flake.
+- The auth suite time limit in CI and the Makefile is now 20 minutes, up from 8.

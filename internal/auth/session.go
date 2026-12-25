@@ -103,8 +103,11 @@ func (s *Service) Logout(ctx context.Context, session Session) error {
 }
 func (s *Service) Refresh(ctx context.Context, access, refresh, csrf string) (pair, error) {
 	var result pair
-	if len(refresh) != 43 || !s.CheckCSRF(access, csrf) {
+	if !s.CheckCSRF(access, csrf) {
 		return result, ErrForbidden
+	}
+	if len(refresh) != 43 {
+		return result, ErrUnauthenticated
 	}
 	// The refresh credential resolves the server-side scope; no tenant ID is accepted.
 	var sessionID, userID, workspace, family uuid.UUID

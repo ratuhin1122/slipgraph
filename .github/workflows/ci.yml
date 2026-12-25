@@ -27,9 +27,9 @@ jobs:
       - run: go test -race -count=1 ./cmd/... ./internal/... ./pkg/...
       # Docker is required: integration tests never silently skip isolation checks.
       - run: go test -race -count=1 -tags=integration -timeout=5m ./internal/platform/database
-      - run: go test -race -count=1 -tags=integration -timeout=8m ./internal/auth
+      - run: go test -race -count=1 -tags=integration -timeout=20m ./internal/auth
       - run: go test -tags=rlstest ./internal/platform/database -run=TestTenantFilterFaultInjection
-      - run: go test -race -count=1 -tags=integration,rlstest -timeout=8m ./internal/auth
+      - run: go test -race -count=1 -tags=integration,rlstest -timeout=20m ./internal/auth
       - run: go test ./internal/risk -run=^$ -bench=BenchmarkImpact -benchtime=3x
       - uses: golangci/golangci-lint-action@v8
         with:

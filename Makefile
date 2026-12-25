@@ -23,9 +23,9 @@ test-unit:
 	npm --prefix web test
 test: test-unit
 	go test -race -tags=integration -timeout=5m ./internal/platform/database
-	go test -race -tags=integration -timeout=8m ./internal/auth
+	go test -race -tags=integration -timeout=20m ./internal/auth
 	go test -tags=rlstest ./internal/platform/database -run=TestTenantFilterFaultInjection
-	go test -race -tags=integration,rlstest -timeout=8m ./internal/auth
+	go test -race -tags=integration,rlstest -timeout=20m ./internal/auth
 	go test ./internal/risk "-run=^$$" -bench=BenchmarkImpact -benchtime=3x
 lint:
 	go vet $(GO_PACKAGES)
