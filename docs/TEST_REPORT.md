@@ -84,3 +84,39 @@ The other tests were not repeated, because no application code changed after tha
   Docker ("rootless Docker is not supported on Windows"). It has not recurred with
   staggered starts. This is a local setup flake.
 - The auth suite time limit in CI and the Makefile is now 20 minutes, up from 8.
+
+## Phase 2: tenant isolation
+
+Earlier tests already attacked every endpoint, job type, table read and search path
+from another workspace. This phase added the cases they did not cover.
+
+### Added
+
+- `TestOtherWorkspaceCannotReachOrChangeAnything`: workspace B calls every operation
+  on workspace A's objects, and names A's objects inside requests on its own. Every
+  attempt returns 404, partial recording downloads included. A's view of its
+  projects, chat, proposals, meetings and integrations is identical before and after.
+- `TestMemberOfBothWorkspacesSeesOnlyTheCurrentOne`: belonging to two workspaces does
+  not merge them, and switching ends the previous session.
+- `TestLiveUpdatesStayInsideTheWorkspace`: B's open websocket receives nothing about
+  A's messages or typing, and a frame that names a workspace is refused.
+- `TestRuntimeDatabaseRoleHasNoPrivilegedAccess`: the application role is not a
+  superuser, cannot bypass RLS, owns nothing and belongs to no other role. No tenant
+  table lacks enabled and forced RLS.
+- `TestEveryTenantTableRLSWithoutApplicationFilters` now also attempts a foreign
+  INSERT, UPDATE and DELETE on every tenant table, and reads each table without a
+  workspace set.
+
+### Bugs found
+
+None.
+
+### Results
+
+| Check | Result |
+|---|---|
+| `go vet`, unit tests with `-race`, golangci-lint, database integration | Pass |
+| Auth integration, 28 tests | 27 pass, 1 intentional skip |
+| Same suite with application workspace filters removed | 27 pass, 1 intentional skip |
+
+Frontend checks were not repeated, because no frontend file changed.

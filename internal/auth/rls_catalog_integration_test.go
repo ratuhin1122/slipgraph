@@ -144,6 +144,7 @@ func TestEveryTenantTableRLSWithoutApplicationFilters(t *testing.T) {
 					t.Fatalf("restricted table readable: %v", e)
 				}
 			}
+			foreignWritesFail(t, f, name, tab.name, tab.read)
 		})
 	}
 	// An application forgetting every WHERE workspace predicate still cannot read,
@@ -173,5 +174,50 @@ func TestEveryTenantTableRLSWithoutApplicationFilters(t *testing.T) {
 	var invoker bool
 	if e = f.db.Admin.QueryRow(ctx, `SELECT 'security_invoker=true'=ANY(reloptions) FROM pg_class WHERE oid='app.search_documents'::regclass`).Scan(&invoker); e != nil || !invoker {
 		t.Fatal("search view can bypass caller RLS")
+	}
+}
+
+// foreignWritesFail attacks one table with statements that carry no workspace
+// predicate of their own choosing, so only database rules can stop them.
+func foreignWritesFail(t *testing.T, f *securityFixture, name, table string, readable bool) {
+	t.Helper()
+	ctx := context.Background()
+	var row, columns string
+	if e := f.db.Admin.QueryRow(ctx, "SELECT to_jsonb(x)::text FROM "+name+" x WHERE workspace_id=$1 LIMIT 1", f.sessions[0].WorkspaceID).Scan(&row); e != nil {
+		t.Fatal(e)
+	}
+	if e := f.db.Admin.QueryRow(ctx, `SELECT string_agg(quote_ident(column_name),',') FROM information_schema.columns WHERE table_schema='app' AND table_name=$1 AND is_generated='NEVER'`, table).Scan(&columns); e != nil {
+		t.Fatal(e)
+	}
+	attack := func(query string, args ...interface{}) (int64, error) {
+		var changed int64
+		e := database.WithTenant(ctx, f.db.Pool, f.sessions[1].WorkspaceID, func(tx database.TenantTx) error {
+			tag, e := tx.Exec(ctx, query, args...)
+			changed = tag.RowsAffected()
+			return e
+		})
+		return changed, e
+	}
+	want := "42501"
+	if table == "audit_log" {
+		want = "P0001" // Its append trigger refuses another tenant before RLS is reached.
+	}
+	var pgerr *pgconn.PgError
+	if _, e := attack("INSERT INTO "+name+"("+columns+") SELECT "+columns+" FROM jsonb_populate_record(null::"+name+",$1::jsonb)", row); !errors.As(e, &pgerr) || pgerr.Code != want {
+		t.Fatalf("foreign INSERT not blocked: %v", e)
+	}
+	for _, query := range []string{"UPDATE " + name + " SET workspace_id=workspace_id WHERE workspace_id=$1", "DELETE FROM " + name + " WHERE workspace_id=$1"} {
+		changed, e := attack(query, f.sessions[0].WorkspaceID)
+		if changed != 0 || e != nil && (!errors.As(e, &pgerr) || pgerr.Code != "42501") {
+			t.Fatalf("%s changed %d rows: %v", query, changed, e)
+		}
+	}
+	if !readable {
+		return
+	}
+	// A connection that never set a workspace sees nothing at all.
+	var visible int64
+	if e := f.db.Pool.QueryRow(ctx, "SELECT count(*) FROM "+name).Scan(&visible); e != nil || visible != 0 {
+		t.Fatalf("%d rows visible without a workspace: %v", visible, e)
 	}
 }

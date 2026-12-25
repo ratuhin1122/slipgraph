@@ -54,6 +54,7 @@ type securityFixture struct {
 	ss       *search.Store
 	logger   *slog.Logger
 	handler  http.Handler
+	broker   *realtime.Broker
 }
 
 const securityPassword = "correct horse battery staple"
@@ -94,7 +95,8 @@ func newSecurityFixture(t *testing.T) *securityFixture {
 	}
 	cache := redis.NewClient(&redis.Options{Addr: host + ":" + port.Port()})
 	t.Cleanup(func() { _ = cache.Close() })
-	gateway := realtime.New(ctx, httpAuth, &chat.Store{Auth: f.identity}, &realtime.Broker{Redis: cache})
+	f.broker = &realtime.Broker{Redis: cache}
+	gateway := realtime.New(ctx, httpAuth, &chat.Store{Auth: f.identity}, f.broker)
 	t.Cleanup(gateway.Shutdown)
 	f.handler = httpserver.NewRealtimeAPI(f.logger, httpAuth, gateway)
 	for i, email := range []string{"matrix-a@example.com", "matrix-b@example.com"} {
