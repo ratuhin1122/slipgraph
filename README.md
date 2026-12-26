@@ -13,13 +13,7 @@ business-write tools.
 **[Download the 29-second demo with sound](https://github.com/slipgraph/slipgraph/raw/main/docs/assets/slipgraph-demo.mp4)**
 (MP4, 2.7 MB). It animates real screenshots of the app running on fictional demo data.
 
-### A delay, step by step
 
-![Actual Slipgraph UI: a chat delay becomes a timeline impact and reviewed proposals](docs/assets/delay-demo.gif)
-
-*Actual UI states captured from the local deterministic demo, with time compressed.
-Mock providers use fixed fixtures; this is a developer showcase, not a production
-security certification or a claim of general model reasoning.*
 
 ## Run the showcase
 
