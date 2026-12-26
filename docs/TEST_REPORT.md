@@ -352,3 +352,35 @@ whole computer could notice. It makes the suites somewhat faster.
 | `go vet`, unit tests with `-race`, golangci-lint, database integration | Pass |
 | Auth integration, 51 tests | 50 pass, 1 intentional skip |
 | Same suite with application workspace filters removed | 50 pass, 1 intentional skip |
+
+## Phase 9: user flows in a real browser
+
+### Added
+
+`web/e2e/journey.spec.ts` (Playwright, 9 steps, three people in separate browsers): sign
+up, sign out, wrong password and sign in; create a workspace; invite and accept; turn a
+brief into a plan and approve it; report a delay in chat and see it on the timeline;
+approve one change and reject another; ask with a cited source; check the audit record;
+and someone in another workspace finding none of it. `docs/TESTING.md` explains how to run it.
+
+The Playwright MCP was not available. The app was explored with a built-in browser and
+the page snapshots Playwright records.
+
+### Found
+
+- **The default model budget runs out during a short demo.** One plan, one delay message
+  and a few index updates used the default 1 USD a day per workspace, so the first
+  question failed with "Search could not finish". Each call reserves its worst-case
+  price, about 0.06 USD to index one short text, and unused reservations are never
+  returned. The limit works as designed and is a spending decision, so it was left
+  alone; the flow tests set `LLM_DAILY_COST_MICROUSD=10000000`.
+- There is no audit-log page. An admin can only open `/api/audit/verify`, which says
+  whether the record is intact. The flow test checks that, and that a member is refused.
+
+### Results
+
+| Check | Result |
+|---|---|
+| Playwright, installed Chrome, real stack in mock mode | 9 of 9 pass, three runs in a row |
+| Frontend typecheck, lint, 20 unit tests, build, `npm audit` | Pass, 0 vulnerabilities |
+| Full Go suite in normal and RLS-only mode (no Go code changed) | Pass, 50 tests and 1 intentional skip in each |

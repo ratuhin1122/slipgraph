@@ -13,3 +13,7 @@ __pycache__/
 
 # Private synthetic showcase accounts, cookies, captures and resumable manifests
 .showcase/
+
+# Database backups and deploy state
+.release/
+web/test-results/
