@@ -17,6 +17,7 @@ import (
 	"github.com/slipgraph/slipgraph/internal/meetings"
 	"github.com/slipgraph/slipgraph/internal/platform/contract"
 	"github.com/slipgraph/slipgraph/internal/platform/logging"
+	"github.com/slipgraph/slipgraph/internal/platform/metrics"
 	"github.com/slipgraph/slipgraph/internal/policy"
 	"github.com/slipgraph/slipgraph/internal/proposals"
 	"github.com/slipgraph/slipgraph/internal/realtime"
@@ -67,6 +68,21 @@ func New(logger *slog.Logger, probes ...Probe) http.Handler {
 	r.Get("/healthz", h.GetHealth)
 	return r
 }
+
+// NewMetrics serves operational totals on a listener of its own, which must stay on
+// the private network. It is not part of the public API and holds no tenant data.
+func NewMetrics(logger *slog.Logger) http.Handler {
+	r := chi.NewRouter()
+	r.Use(Middleware(logger))
+	r.Get("/metrics", func(w http.ResponseWriter, r *http.Request) {
+		if !policy.Can(r.Context(), policy.Actor{}, policy.HealthRead, policy.Resource{}) {
+			auth.Error(w, auth.ErrForbidden)
+			return
+		}
+		metrics.Handler().ServeHTTP(w, r)
+	})
+	return r
+}
 func NewAPI(logger *slog.Logger, identity *auth.HTTP, probes ...Probe) http.Handler {
 	return NewRealtimeAPI(logger, identity, nil, probes...)
 }
@@ -83,8 +99,12 @@ func NewIntegratedAPI(logger *slog.Logger, identity *auth.HTTP, gateway *realtim
 
 type recorder struct {
 	http.ResponseWriter
-	status int
+	status  int
+	failure error
 }
+
+// Failed keeps the cause of a 500 response for the request log.
+func (w *recorder) Failed(err error) { w.failure = err }
 
 func (w *recorder) WriteHeader(code int) {
 	if w.status != 0 {
@@ -142,7 +162,18 @@ func Middleware(logger *slog.Logger) func(http.Handler) http.Handler {
 				if status == 0 {
 					status = http.StatusOK
 				}
-				logger.InfoContext(r.Context(), "request", "request_id", id.String(), "method", r.Method, "status", status, "duration_ms", time.Since(start).Milliseconds())
+				route := ""
+				if match := chi.RouteContext(r.Context()); match != nil {
+					route = match.RoutePattern()
+				}
+				duration := time.Since(start)
+				metrics.Request(r.Method, route, status, duration)
+				attributes := []any{"request_id", id.String(), "method", r.Method, logging.Route(route), "status", status, "duration_ms", duration.Milliseconds()}
+				if rw.failure != nil {
+					logger.ErrorContext(r.Context(), "request", append(attributes, logging.Failure(rw.failure))...)
+					return
+				}
+				logger.InfoContext(r.Context(), "request", attributes...)
 			}()
 			if !limiter.allow(r.RemoteAddr) {
 				w.Header().Set("Retry-After", "1")

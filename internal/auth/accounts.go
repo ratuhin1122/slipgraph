@@ -12,6 +12,7 @@ import (
 	"net/mail"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 func emailAddress(value string) (string, error) {
@@ -23,7 +24,13 @@ func emailAddress(value string) (string, error) {
 	return value, nil
 }
 func name(value string) bool {
-	return len(strings.TrimSpace(value)) > 0 && len(value) <= 100 && !strings.ContainsAny(value, "\r\n\x00")
+	return strings.TrimSpace(value) != "" && ValidText(value, 100) && !strings.ContainsAny(value, "\r\n")
+}
+
+// ValidText reports whether Postgres can store value and it has at most limit
+// characters. Limits count characters, not bytes, as the API contract does.
+func ValidText(value string, limit int) bool {
+	return utf8.ValidString(value) && !strings.ContainsRune(value, 0) && utf8.RuneCountInString(value) <= limit
 }
 func conflict(err error) error {
 	var pgErr *pgconn.PgError
@@ -117,7 +124,7 @@ func (s *Service) Login(ctx context.Context, email, password, oldToken string) (
 	var passwordHash string
 	var failed int
 	var locked *time.Time
-	authenticated := false
+	authenticated, refused, lockedNow := false, false, false
 	err = s.identityTx(ctx, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `SELECT u.id,u.email,u.display_name,c.password_hash,c.failed_attempts,c.locked_until FROM identity.users u JOIN identity.credentials c ON c.user_id=u.id WHERE u.email=$1 FOR UPDATE OF c`, email).Scan(&user.ID, &user.Email, &user.DisplayName, &passwordHash, &failed, &locked)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -138,7 +145,9 @@ func (s *Service) Login(ctx context.Context, email, password, oldToken string) (
 				expiry := s.now().Add(15 * time.Minute)
 				until = &expiry
 				failed = 0
+				lockedNow = true
 			}
+			refused = true
 			_, err = tx.Exec(ctx, `UPDATE identity.credentials SET failed_attempts=$2,locked_until=$3 WHERE user_id=$1`, user.ID, failed, until)
 			return err
 		}
@@ -149,23 +158,35 @@ func (s *Service) Login(ctx context.Context, email, password, oldToken string) (
 	if err != nil {
 		return result, err
 	}
-	if !authenticated {
+	if !authenticated && !refused {
 		return result, ErrUnauthenticated
 	}
 	var workspace uuid.UUID
 	if err = s.pool.QueryRow(ctx, `SELECT workspace_id FROM identity.memberships WHERE user_id=$1 ORDER BY created_at,id LIMIT 1`, user.ID).Scan(&workspace); err != nil {
+		return result, Missing(err, ErrUnauthenticated)
+	}
+	if refused {
+		// The lockout bounds these records: attempts on a locked account add none.
+		if err = database.WithTenant(ctx, s.pool, workspace, func(tx database.TenantTx) error {
+			return events.Write(ctx, tx, workspace, user.ID, "auth.login_failed", events.Payload{After: map[string]bool{"locked": lockedNow}})
+		}); err != nil {
+			return result, err
+		}
 		return result, ErrUnauthenticated
 	}
 	err = database.WithTenant(ctx, s.pool, workspace, func(tx database.TenantTx) error {
 		// Recheck the credential under lock so a concurrent reset cannot issue a
 		// fresh session using a password that was just revoked.
 		var stillCurrent bool
-		if err := tx.QueryRow(ctx, `SELECT password_hash=$2 AND (locked_until IS NULL OR locked_until<=$3) FROM identity.credentials WHERE user_id=$1 FOR SHARE`, user.ID, passwordHash, s.now()).Scan(&stillCurrent); err != nil || !stillCurrent {
+		if err := tx.QueryRow(ctx, `SELECT password_hash=$2 AND (locked_until IS NULL OR locked_until<=$3) FROM identity.credentials WHERE user_id=$1 FOR SHARE`, user.ID, passwordHash, s.now()).Scan(&stillCurrent); err != nil {
+			return Missing(err, ErrUnauthenticated)
+		}
+		if !stillCurrent {
 			return ErrUnauthenticated
 		}
 		var role policy.Role
 		if err := tx.QueryRow(ctx, `SELECT role FROM app.members WHERE user_id=$1 AND workspace_id=$2 FOR SHARE`, user.ID, workspace).Scan(&role); err != nil {
-			return ErrUnauthenticated
+			return Missing(err, ErrUnauthenticated)
 		}
 		actor := policy.Actor{ID: user.ID.String(), WorkspaceID: workspace.String(), Role: role}
 		if !policy.Can(ctx, actor, policy.SessionWrite, policy.Resource{WorkspaceID: workspace.String(), OwnerID: user.ID.String()}) {

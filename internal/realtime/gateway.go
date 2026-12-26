@@ -17,6 +17,7 @@ import (
 	"github.com/slipgraph/slipgraph/internal/auth"
 	"github.com/slipgraph/slipgraph/internal/chat"
 	"github.com/slipgraph/slipgraph/internal/platform/database"
+	"github.com/slipgraph/slipgraph/internal/platform/metrics"
 	"github.com/slipgraph/slipgraph/internal/policy"
 )
 
@@ -232,6 +233,7 @@ func (g *Gateway) GetRealtime(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = ws.CloseNow() }()
+	defer metrics.WebsocketOpened()()
 	ws.SetReadLimit(4096)
 	g.mu.Lock()
 	if g.closed || g.ctx.Err() != nil {

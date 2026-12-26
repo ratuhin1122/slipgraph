@@ -64,10 +64,10 @@ type Store struct{ Auth *auth.Service }
 func normalize(t time.Time) time.Time { return t.UTC().Truncate(time.Minute) }
 func validDate(t time.Time) bool      { return !t.IsZero() && t.Year() >= 1970 && t.Year() <= 9999 }
 func validProject(v ProjectInput) bool {
-	return len(v.Name) > 0 && len(v.Name) <= 200 && len(v.Description) <= 4000 && validDate(v.Start) && (v.LaunchDue == nil || (validDate(*v.LaunchDue) && !v.LaunchDue.Before(v.Start)))
+	return v.Name != "" && auth.ValidText(v.Name, 200) && auth.ValidText(v.Description, 4000) && validDate(v.Start) && (v.LaunchDue == nil || (validDate(*v.LaunchDue) && !v.LaunchDue.Before(v.Start)))
 }
 func validTask(v TaskInput) bool {
-	return len(v.Title) > 0 && len(v.Title) <= 200 && len(v.Description) <= 32000 && validDate(v.Start) && validDate(v.Due) && !v.Due.Before(v.Start) && v.EstimateMinutes >= 0 && v.EstimateMinutes <= 5256000 && (v.EstimateMinutes > 0 || v.Milestone) && (v.Status == "todo" || v.Status == "in_progress" || v.Status == "blocked" || v.Status == "done" || v.Status == "cancelled")
+	return v.Title != "" && auth.ValidText(v.Title, 200) && auth.ValidText(v.Description, 32000) && validDate(v.Start) && validDate(v.Due) && !v.Due.Before(v.Start) && v.EstimateMinutes >= 0 && v.EstimateMinutes <= 5256000 && (v.EstimateMinutes > 0 || v.Milestone) && (v.Status == "todo" || v.Status == "in_progress" || v.Status == "blocked" || v.Status == "done" || v.Status == "cancelled")
 }
 func projectLock(ctx context.Context, tx database.TenantTx, project uuid.UUID, shared bool) error {
 	query := `SELECT pg_advisory_xact_lock(hashtextextended($1,9403))`

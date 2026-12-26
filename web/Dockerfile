@@ -8,4 +8,6 @@ RUN npm run build
 FROM nginxinc/nginx-unprivileged:1.29-alpine
 COPY web/nginx.conf /etc/nginx/nginx.conf
 COPY --from=build /src/web/dist /usr/share/nginx/html
+ARG VERSION=dev
+LABEL org.opencontainers.image.title=slipgraph-web org.opencontainers.image.version=$VERSION
 EXPOSE 8080

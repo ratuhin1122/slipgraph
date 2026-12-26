@@ -66,9 +66,9 @@ func TestAgentSafetyFoundation(t *testing.T) {
 	}
 	a, sa := newUser("safety-a@example.com")
 	b, sb := newUser("safety-b@example.com")
-	c, sc := newUser("safety-c@example.com")
+	c, _ := newUser("safety-c@example.com")
 	token := decode[map[string]string](t, a.request("POST", "/invites", map[string]string{"email": "safety-c@example.com", "role": "member"}, true), 200)["token"]
-	sc = decode[auth.Session](t, c.request("POST", "/invites/accept", map[string]string{"token": token}, true), 200)
+	sc := decode[auth.Session](t, c.request("POST", "/invites/accept", map[string]string{"token": token}, true), 200)
 	c.token()
 	store := &proposals.Store{Auth: identity}
 	taskStore := &tasks.Store{Auth: identity}

@@ -1,6 +1,9 @@
 name: slipgraph
 x-runtime: &runtime
-  build: .
+  image: ${SLIPGRAPH_IMAGE:-slipgraph}:${SLIPGRAPH_VERSION:-dev}
+  build:
+    context: .
+    args: {VERSION: '${SLIPGRAPH_VERSION:-dev}'}
   init: true
   restart: unless-stopped
   read_only: true
@@ -27,6 +30,8 @@ x-environment: &runtime-env
   SEARCH_DAILY_TOKENS: '${SEARCH_DAILY_TOKENS:-1000000}'
   MEETING_DAILY_MINUTES: '${MEETING_DAILY_MINUTES:-600}'
   PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:5173}
+  # Private network only: never add this port to a ports list.
+  METRICS_ADDR: ':9090'
 services:
   credentials:
     image: alpine:3.23
@@ -159,7 +164,8 @@ services:
       retries: 20
     stop_grace_period: 15s
   web:
-    build: {context: ., dockerfile: web/Dockerfile}
+    image: ${SLIPGRAPH_IMAGE:-slipgraph}-web:${SLIPGRAPH_VERSION:-dev}
+    build: {context: ., dockerfile: web/Dockerfile, args: {VERSION: '${SLIPGRAPH_VERSION:-dev}'}}
     ports: ['127.0.0.1:${WEB_PORT:-5173}:8080']
     depends_on:
       api: {condition: service_healthy}

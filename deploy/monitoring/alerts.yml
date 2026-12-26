@@ -1,0 +1,69 @@
+# What each alert means and what to do is in docs/OPERATIONS.md.
+groups:
+  - name: slipgraph
+    rules:
+      - alert: ServiceDown
+        expr: up{job="slipgraph"} == 0
+        for: 2m
+        labels: {severity: page}
+        annotations: {summary: '{{ $labels.service }} cannot be reached'}
+      - alert: HighErrorRate
+        expr: sum(rate(slipgraph_http_requests_total{status=~"5.."}[5m])) / sum(rate(slipgraph_http_requests_total[5m])) > 0.02
+        for: 5m
+        labels: {severity: page}
+        annotations: {summary: 'More than 2% of requests fail'}
+      # Recordings upload for as long as the user's connection needs.
+      - alert: SlowRequests
+        expr: histogram_quantile(0.95, sum by (le) (rate(slipgraph_http_request_duration_seconds_bucket{route!~"/meetings.*"}[10m]))) > 1
+        for: 10m
+        labels: {severity: ticket}
+        annotations: {summary: 'One in twenty requests takes over a second'}
+      - alert: QueueStuck
+        expr: max by (queue) (slipgraph_queue_oldest_seconds) > 600
+        for: 5m
+        labels: {severity: page}
+        annotations: {summary: 'Work in the {{ $labels.queue }} queue has waited over 10 minutes'}
+      - alert: QueueTooLong
+        expr: max by (queue) (slipgraph_queue_depth) > 1000
+        for: 10m
+        labels: {severity: ticket}
+        annotations: {summary: 'Over 1000 items wait in the {{ $labels.queue }} queue'}
+      - alert: QueueMetricsStale
+        expr: time() - max(slipgraph_queue_measured_timestamp_seconds) > 120
+        for: 2m
+        labels: {severity: page}
+        annotations: {summary: 'The worker has stopped measuring its queues'}
+      - alert: JobsFailing
+        expr: |
+          sum by (job) (increase(slipgraph_jobs_total{result="failed"}[15m])) > 3
+          and sum by (job) (increase(slipgraph_jobs_total{result="failed"}[15m])) / sum by (job) (increase(slipgraph_jobs_total[15m])) > 0.1
+        for: 5m
+        labels: {severity: page}
+        annotations: {summary: 'More than 10% of {{ $labels.job }} jobs fail'}
+      - alert: ModelCallsFailing
+        expr: |
+          sum by (operation) (increase(slipgraph_model_request_duration_seconds_count{result="failed"}[15m])) > 3
+          and sum by (operation) (increase(slipgraph_model_request_duration_seconds_count{result="failed"}[15m])) / sum by (operation) (increase(slipgraph_model_request_duration_seconds_count[15m])) > 0.2
+        for: 5m
+        labels: {severity: ticket}
+        annotations: {summary: 'More than 20% of {{ $labels.operation }} model calls fail'}
+      - alert: ModelSlow
+        expr: histogram_quantile(0.95, sum by (le, operation) (rate(slipgraph_model_request_duration_seconds_bucket{operation!="transcription"}[15m]))) > 20
+        for: 10m
+        labels: {severity: ticket}
+        annotations: {summary: 'One in twenty {{ $labels.operation }} model calls takes over 20 seconds'}
+      - alert: ModelCostHigh
+        expr: sum(increase(slipgraph_model_cost_microusd_total[1h])) > 10e6
+        labels: {severity: ticket}
+        annotations: {summary: 'Model usage charged over 10 US dollars in the last hour'}
+      - alert: WebsocketsDropped
+        expr: sum(slipgraph_websocket_connections) < 0.5 * sum(slipgraph_websocket_connections offset 10m) and sum(slipgraph_websocket_connections offset 10m) > 20
+        for: 5m
+        labels: {severity: ticket}
+        annotations: {summary: 'Over half of the live connections were lost'}
+      # Each proxied websocket takes two of the web server's 1024 connections per process.
+      - alert: WebsocketsNearLimit
+        expr: sum(slipgraph_websocket_connections) > 400
+        for: 5m
+        labels: {severity: ticket}
+        annotations: {summary: 'Live connections are close to the web server limit'}

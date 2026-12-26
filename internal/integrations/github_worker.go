@@ -15,6 +15,7 @@ import (
 	"github.com/slipgraph/slipgraph/internal/auth"
 	"github.com/slipgraph/slipgraph/internal/events"
 	"github.com/slipgraph/slipgraph/internal/platform/database"
+	"github.com/slipgraph/slipgraph/internal/platform/metrics"
 	"github.com/slipgraph/slipgraph/internal/policy"
 )
 
@@ -69,7 +70,7 @@ func (g *GitHub) MapIssue(ctx context.Context, s auth.Session, number int64, tas
 		}
 		var connection uuid.UUID
 		if e := tx.QueryRow(ctx, `SELECT id FROM app.github_connections WHERE workspace_id=$1 AND connected AND repository_id IS NOT NULL FOR SHARE`, tx.WorkspaceID()).Scan(&connection); e != nil {
-			return auth.ErrNotFound
+			return auth.Missing(e, auth.ErrNotFound)
 		}
 		id, e := item(ctx, tx, connection, "issue", number, human.ID)
 		if e != nil {
@@ -219,7 +220,7 @@ func (g *GitHub) signal(ctx context.Context, tx database.TenantTx, service, huma
 	}
 	var channelID uuid.UUID
 	if e := tx.QueryRow(ctx, `SELECT c.id FROM app.channels c JOIN app.objects o ON o.workspace_id=c.workspace_id AND o.id=c.id WHERE c.workspace_id=$1 AND c.id=$2 AND o.deleted_at IS NULL`, tx.WorkspaceID(), channel).Scan(&channelID); e != nil {
-		return auth.ErrNotFound
+		return auth.Missing(e, auth.ErrNotFound)
 	}
 	// A recent signal is a scenario, not accumulated delay. Rate-bound repeat notifications.
 	var title, state string
@@ -389,7 +390,7 @@ func (g *GitHub) Run(ctx context.Context) {
 				continue
 			}
 			for _, a := range actors {
-				_ = g.Sweep(ctx, a)
+				metrics.Job("github_sweep", g.Sweep(ctx, a))
 			}
 		}
 	}

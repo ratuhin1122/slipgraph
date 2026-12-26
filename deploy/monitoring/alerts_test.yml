@@ -1,0 +1,60 @@
+# promtool test rules alerts_test.yml: every alert fires on its fault, and none fires on
+# a healthy system.
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+tests:
+  - name: healthy
+    interval: 1m
+    input_series:
+      - {series: 'up{job="slipgraph",service="api"}', values: '1x40'}
+      - {series: 'slipgraph_http_requests_total{status="200",route="/tasks"}', values: '0+600x40'}
+      - {series: 'slipgraph_http_requests_total{status="500",route="/tasks"}', values: '0+1x40'}
+      - {series: 'slipgraph_http_request_duration_seconds_bucket{route="/tasks",le="0.1"}', values: '0+600x40'}
+      - {series: 'slipgraph_http_request_duration_seconds_bucket{route="/tasks",le="+Inf"}', values: '0+600x40'}
+      - {series: 'slipgraph_queue_depth{queue="events"}', values: '5x40'}
+      - {series: 'slipgraph_queue_oldest_seconds{queue="events"}', values: '2x40'}
+      - {series: 'slipgraph_queue_measured_timestamp_seconds', values: '0+60x40'}
+      - {series: 'slipgraph_jobs_total{job="agent",result="ok"}', values: '0+10x40'}
+      - {series: 'slipgraph_jobs_total{job="agent",result="failed"}', values: '1x40'}
+      - {series: 'slipgraph_model_request_duration_seconds_count{operation="agent",result="ok"}', values: '0+10x40'}
+      - {series: 'slipgraph_model_request_duration_seconds_count{operation="agent",result="failed"}', values: '1x40'}
+      - {series: 'slipgraph_model_request_duration_seconds_bucket{operation="agent",le="5"}', values: '0+10x40'}
+      - {series: 'slipgraph_model_request_duration_seconds_bucket{operation="agent",le="+Inf"}', values: '0+10x40'}
+      - {series: 'slipgraph_model_cost_microusd_total{operation="agent"}', values: '0+1000x40'}
+      - {series: 'slipgraph_websocket_connections', values: '50x40'}
+    promql_expr_test:
+      - {expr: 'count(ALERTS) or vector(0)', eval_time: 40m, exp_samples: [{labels: '{}', value: 0}]}
+  - name: everything is broken
+    interval: 1m
+    input_series:
+      - {series: 'up{job="slipgraph",service="api"}', values: '0x40'}
+      - {series: 'slipgraph_http_requests_total{status="200",route="/tasks"}', values: '0+90x40'}
+      - {series: 'slipgraph_http_requests_total{status="500",route="/tasks"}', values: '0+10x40'}
+      - {series: 'slipgraph_http_request_duration_seconds_bucket{route="/tasks",le="1"}', values: '0+10x40'}
+      - {series: 'slipgraph_http_request_duration_seconds_bucket{route="/tasks",le="5"}', values: '0+100x40'}
+      - {series: 'slipgraph_http_request_duration_seconds_bucket{route="/tasks",le="+Inf"}', values: '0+100x40'}
+      - {series: 'slipgraph_queue_depth{queue="events"}', values: '2000x40'}
+      - {series: 'slipgraph_queue_oldest_seconds{queue="events"}', values: '900x40'}
+      - {series: 'slipgraph_queue_measured_timestamp_seconds', values: '0x40'}
+      - {series: 'slipgraph_jobs_total{job="agent",result="ok"}', values: '0+1x40'}
+      - {series: 'slipgraph_jobs_total{job="agent",result="failed"}', values: '0+1x40'}
+      - {series: 'slipgraph_model_request_duration_seconds_count{operation="agent",result="ok"}', values: '0+1x40'}
+      - {series: 'slipgraph_model_request_duration_seconds_count{operation="agent",result="failed"}', values: '0+1x40'}
+      - {series: 'slipgraph_model_request_duration_seconds_bucket{operation="agent",le="20"}', values: '0+1x40'}
+      - {series: 'slipgraph_model_request_duration_seconds_bucket{operation="agent",le="30"}', values: '0+10x40'}
+      - {series: 'slipgraph_model_request_duration_seconds_bucket{operation="agent",le="+Inf"}', values: '0+10x40'}
+      - {series: 'slipgraph_model_cost_microusd_total{operation="agent"}', values: '0+1000000x40'}
+      - {series: 'slipgraph_websocket_connections', values: '500x29 10x10'}
+    alert_rule_test:
+      - {eval_time: 25m, alertname: ServiceDown, exp_alerts: [{exp_labels: {severity: page, job: slipgraph, service: api}, exp_annotations: {summary: 'api cannot be reached'}}]}
+      - {eval_time: 25m, alertname: HighErrorRate, exp_alerts: [{exp_labels: {severity: page}, exp_annotations: {summary: 'More than 2% of requests fail'}}]}
+      - {eval_time: 25m, alertname: SlowRequests, exp_alerts: [{exp_labels: {severity: ticket}, exp_annotations: {summary: 'One in twenty requests takes over a second'}}]}
+      - {eval_time: 25m, alertname: QueueStuck, exp_alerts: [{exp_labels: {severity: page, queue: events}, exp_annotations: {summary: 'Work in the events queue has waited over 10 minutes'}}]}
+      - {eval_time: 25m, alertname: QueueTooLong, exp_alerts: [{exp_labels: {severity: ticket, queue: events}, exp_annotations: {summary: 'Over 1000 items wait in the events queue'}}]}
+      - {eval_time: 25m, alertname: QueueMetricsStale, exp_alerts: [{exp_labels: {severity: page}, exp_annotations: {summary: 'The worker has stopped measuring its queues'}}]}
+      - {eval_time: 25m, alertname: JobsFailing, exp_alerts: [{exp_labels: {severity: page, job: agent}, exp_annotations: {summary: 'More than 10% of agent jobs fail'}}]}
+      - {eval_time: 25m, alertname: ModelCallsFailing, exp_alerts: [{exp_labels: {severity: ticket, operation: agent}, exp_annotations: {summary: 'More than 20% of agent model calls fail'}}]}
+      - {eval_time: 29m, alertname: ModelSlow, exp_alerts: [{exp_labels: {severity: ticket, operation: agent}, exp_annotations: {summary: 'One in twenty agent model calls takes over 20 seconds'}}]}
+      - {eval_time: 25m, alertname: ModelCostHigh, exp_alerts: [{exp_labels: {severity: ticket}, exp_annotations: {summary: 'Model usage charged over 10 US dollars in the last hour'}}]}
+      - {eval_time: 25m, alertname: WebsocketsNearLimit, exp_alerts: [{exp_labels: {severity: ticket}, exp_annotations: {summary: 'Live connections are close to the web server limit'}}]}
+      - {eval_time: 37m, alertname: WebsocketsDropped, exp_alerts: [{exp_labels: {severity: ticket}, exp_annotations: {summary: 'Over half of the live connections were lost'}}]}

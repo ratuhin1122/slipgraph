@@ -1,0 +1,5 @@
+# CI only: Docker accepts a chosen container address only on a network with a set subnet.
+networks:
+  default:
+    ipam:
+      config: [{subnet: 172.29.250.0/24}]

@@ -2,7 +2,7 @@ import DOMPurify from 'dompurify';
 import { Link } from 'react-router-dom';
 import type { components } from './api/schema.gen';
 export type ChatMessage = components['schemas']['ChatMessage'];
-function plainText(value: string): string { return DOMPurify.sanitize(value, { ALLOWED_TAGS: [], ALLOWED_ATTR: [], RETURN_DOM_FRAGMENT: true }).textContent ?? ''; }
+function plainText(value: string): string { return DOMPurify.sanitize(value, { ALLOWED_TAGS: [], ALLOWED_ATTR: [], RETURN_DOM_FRAGMENT: true })?.textContent ?? ''; }
 export function MessageBody({ message }: { message: ChatMessage }) {
   if (message.deleted) return <p className="italic text-slate-500">Message deleted</p>;
   const text = plainText(message.body); const parts = text.split(/(slipgraph:\/\/task\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/gi);

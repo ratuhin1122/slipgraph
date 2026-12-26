@@ -136,7 +136,7 @@ func sourceContent(ctx context.Context, tx database.TenantTx, a policy.Actor, id
 	for _, id := range ids {
 		var kind string
 		if err := tx.QueryRow(ctx, `SELECT type FROM app.objects WHERE workspace_id=$1 AND id=$2 AND deleted_at IS NULL`, tx.WorkspaceID(), id).Scan(&kind); err != nil {
-			return nil, auth.ErrNotFound
+			return nil, auth.Missing(err, auth.ErrNotFound)
 		}
 		var text string
 		switch kind {
@@ -294,7 +294,7 @@ func (s *Store) Get(ctx context.Context, session auth.Session, id uuid.UUID) (Pr
 }
 func (s *Store) Decide(ctx context.Context, session auth.Session, id uuid.UUID, version int64, expected, reason string, approve bool) (Proposal, error) {
 	var p Proposal
-	if version < 1 || len(expected) != 64 || (!approve && (strings.TrimSpace(reason) == "" || len(reason) > 1000 || strings.ContainsRune(reason, 0))) {
+	if version < 1 || len(expected) != 64 || (!approve && (strings.TrimSpace(reason) == "" || !auth.ValidText(reason, 1000))) {
 		return p, auth.ErrInvalid
 	}
 	err := s.Auth.InTenant(ctx, session, policy.ProposalDecide, "", func(tx database.TenantTx, a policy.Actor) error {

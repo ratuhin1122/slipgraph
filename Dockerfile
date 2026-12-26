@@ -14,6 +14,9 @@ WORKDIR /app
 RUN mkdir -p /var/lib/slipgraph/media && chown 10001:10001 /var/lib/slipgraph/media
 COPY --from=build /out/ /app/
 COPY db/migrations /app/db/migrations
+ARG VERSION=dev
+LABEL org.opencontainers.image.title=slipgraph org.opencontainers.image.version=$VERSION
+ENV SLIPGRAPH_VERSION=$VERSION
 USER 10001:10001
 EXPOSE 8080 8081
 CMD ["/app/api"]

@@ -10,6 +10,8 @@ import (
 	"github.com/slipgraph/slipgraph/internal/events"
 	"github.com/slipgraph/slipgraph/internal/llm"
 	"github.com/slipgraph/slipgraph/internal/platform/database"
+	"github.com/slipgraph/slipgraph/internal/platform/logging"
+	"github.com/slipgraph/slipgraph/internal/platform/metrics"
 	"github.com/slipgraph/slipgraph/internal/policy"
 	"log/slog"
 	"os"
@@ -236,7 +238,9 @@ func (r *Runner) Process(ctx context.Context, service policy.Actor, run uuid.UUI
 			runErr = auth.ErrLimited
 			break
 		}
+		start := time.Now()
 		response, runErr = llm.Attempt(ctx, r.Provider, request, l.Timeout, r.Logger)
+		metrics.ModelCall("agent", start, runErr)
 		input, output := response.InputTokens, response.OutputTokens
 		if input < 0 || input > reserve || output < 0 || output > int64(l.MaxTokens) || input+output > reserve {
 			runErr = llm.ErrInvalid
@@ -251,6 +255,7 @@ func (r *Runner) Process(ctx context.Context, service policy.Actor, run uuid.UUI
 			runErr = err
 			break
 		}
+		metrics.ModelUsage("agent", input, output, cost)
 		if r.Logger != nil {
 			r.Logger.InfoContext(ctx, "model usage", "input_tokens", input, "output_tokens", output, "cost_microusd", cost, "workspace_id", service.WorkspaceID, "run_id", run.String())
 		}
@@ -327,6 +332,8 @@ func (r *Runner) Tick(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// A fault in one workspace is reported without stopping the others.
+	var failures []error
 	for _, actor := range actors {
 		var ids []uuid.UUID
 		err := r.Store.Auth.InConsumer(ctx, actor, func(tx database.TenantTx) error {
@@ -408,22 +415,30 @@ func (r *Runner) Tick(ctx context.Context) error {
 			return rows.Err()
 		})
 		if err != nil {
-			return err
+			metrics.Job("agent", err)
+			failures = append(failures, err)
+			continue
 		}
 		for _, id := range ids {
-			if err := r.Process(ctx, actor, id); err != nil && ctx.Err() == nil && r.Logger != nil {
-				r.Logger.WarnContext(ctx, "consumer failed", "error", err)
+			err := r.Process(ctx, actor, id)
+			if errors.Is(err, auth.ErrLimited) {
+				metrics.JobLimited("agent")
+			} else {
+				metrics.Job("agent", err)
+			}
+			if err != nil && ctx.Err() == nil && r.Logger != nil {
+				r.Logger.WarnContext(ctx, "consumer failed", logging.Job("agent"), "workspace_id", actor.WorkspaceID, "run_id", id.String(), logging.Failure(err))
 			}
 		}
 	}
-	return nil
+	return errors.Join(failures...)
 }
 func (r *Runner) Run(ctx context.Context) {
 	timer := time.NewTicker(2 * time.Second)
 	defer timer.Stop()
 	for {
 		if err := r.Tick(ctx); err != nil && r.Logger != nil && ctx.Err() == nil {
-			r.Logger.ErrorContext(ctx, "consumer failed", "error", err)
+			r.Logger.ErrorContext(ctx, "consumer failed", logging.Job("agent"), logging.Failure(err))
 		}
 		select {
 		case <-ctx.Done():

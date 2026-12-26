@@ -39,7 +39,11 @@ budgets, and expiring presence. Message bodies remain in Postgres.
 5. **Transactional events.** Business mutations and `app.events` outbox records
    commit together. The dispatcher locks scoped batches with SKIP LOCKED, rechecks
    service identity, and commits consumer effects, delivery receipts, and publication
-   together. Retries provide at-least-once delivery with idempotent consumers.
+   together. Retries provide at-least-once delivery with idempotent consumers. Each
+   consumer runs in a savepoint: a failure undoes and retries only that consumer's work,
+   so an outage of one, such as Redis for chat fanout, never delays audit records or
+   approved changes. A consumer rests until the next pass after three failures. A
+   retried event can therefore reach a consumer after newer events.
    Audit records every event. Risk coalesces superseded graph versions and emits
    `risk.assessed`; it never changes task dates automatically.
 6. **Human-approved proposals.** Agents may only create validated pending proposals.
@@ -488,3 +492,11 @@ session/policy checks but exclude HTTP, worker queue and provider latency. The J
 report records warmups, samples, dimensions, distribution, host and Docker resources.
 The README GIF consists of actual paused UI states, compressed in time, not fabricated
 screens or a claim of real-model behavior. See docs/SHOWCASE.md for reproduction.
+
+## Operations
+
+The API and worker serve Prometheus totals on a private listener (`METRICS_ADDR`), apart
+from the public API. The handler checks the public `health:read` action, because the
+totals name no workspace. The worker measures queues every 15 seconds through each
+workspace's own service session, and publishes only when all could be read. Logs keep
+a strict allow-list. See [OPERATIONS.md](OPERATIONS.md) and [ROLLBACK.md](ROLLBACK.md).

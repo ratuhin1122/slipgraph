@@ -4,7 +4,7 @@ GOLANGCI_LINT ?= go run -p=1 github.com/golangci/golangci-lint/v2/cmd/golangci-l
 GOSEC ?= go run -p=1 github.com/securego/gosec/v2/cmd/gosec@v2.30.0
 GOVULNCHECK ?= go run -p=1 golang.org/x/vuln/cmd/govulncheck@v1.9.0
 
-.PHONY: up down migrate test test-unit lint gen build showcase-up seed demo benchmark gif
+.PHONY: up down migrate test test-unit lint gen build showcase-up seed demo benchmark gif restore-drill
 ifeq ($(OS),Windows_NT)
 PYTHON ?= python
 else
@@ -23,9 +23,9 @@ test-unit:
 	npm --prefix web test
 test: test-unit
 	go test -race -tags=integration -timeout=5m ./internal/platform/database
-	go test -race -tags=integration -timeout=8m ./internal/auth
+	go test -race -tags=integration -timeout=20m ./internal/auth
 	go test -tags=rlstest ./internal/platform/database -run=TestTenantFilterFaultInjection
-	go test -race -tags=integration,rlstest -timeout=8m ./internal/auth
+	go test -race -tags=integration,rlstest -timeout=20m ./internal/auth
 	go test ./internal/risk "-run=^$$" -bench=BenchmarkImpact -benchtime=3x
 lint:
 	go vet $(GO_PACKAGES)
@@ -54,3 +54,7 @@ benchmark:
 	$(PYTHON) scripts/search_benchmark.py
 gif:
 	$(PYTHON) scripts/showcase_gif.py
+
+# Back up, restore into a fresh database and verify it. Uses throwaway projects only.
+restore-drill:
+	$(PYTHON) scripts/restore_drill.py

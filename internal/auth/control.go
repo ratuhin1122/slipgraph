@@ -108,7 +108,7 @@ func (s *Service) ResetPassword(ctx context.Context, session Session, token, pas
 	return s.InTenant(ctx, session, policy.SessionWrite, session.User.ID.String(), func(tx database.TenantTx, _ policy.Actor) error {
 		var resetID uuid.UUID
 		if err := tx.QueryRow(ctx, `UPDATE identity.password_resets SET used_at=$4 WHERE token_hash=$1 AND user_id=$2 AND used_at IS NULL AND expires_at>$3 RETURNING id`, tokenHash(token), session.User.ID, s.now(), s.now()).Scan(&resetID); err != nil {
-			return ErrNotFound
+			return Missing(err, ErrNotFound)
 		}
 		if _, err := tx.Exec(ctx, `UPDATE identity.credentials SET password_hash=$2,failed_attempts=0,locked_until=NULL,updated_at=$3 WHERE user_id=$1`, session.User.ID, hash, s.now()); err != nil {
 			return err
@@ -130,7 +130,10 @@ func (s *Service) AuthorizeConsumer(ctx context.Context, tx database.TenantTx, a
 	}
 	var hash []byte
 	err = tx.QueryRow(ctx, `SELECT token_hash FROM identity.sessions WHERE id=$1 AND workspace_id=$2 AND kind='consumer' AND user_id IS NULL AND revoked_at IS NULL AND expires_at>$3 FOR SHARE`, sessionID, tx.WorkspaceID(), s.now()).Scan(&hash)
-	if err != nil || subtle.ConstantTimeCompare(hash, keyedHash(s.key, "consumer:"+tx.WorkspaceID().String())) != 1 {
+	if err != nil {
+		return Missing(err, ErrForbidden)
+	}
+	if subtle.ConstantTimeCompare(hash, keyedHash(s.key, "consumer:"+tx.WorkspaceID().String())) != 1 {
 		return ErrForbidden
 	}
 	return nil
@@ -154,7 +157,10 @@ func (s *Service) InConsumer(ctx context.Context, actor policy.Actor, fn func(da
 func (s *Service) JobMember(ctx context.Context, tx database.TenantTx, user uuid.UUID, action policy.Action) (policy.Actor, error) {
 	actor := policy.Actor{ID: user.String(), WorkspaceID: tx.WorkspaceID().String()}
 	err := tx.QueryRow(ctx, `SELECT m.role FROM app.members m JOIN app.objects o ON o.workspace_id=m.workspace_id AND o.id=m.id JOIN identity.memberships d ON d.workspace_id=m.workspace_id AND d.user_id=m.user_id WHERE m.workspace_id=$1 AND m.user_id=$2 AND o.deleted_at IS NULL FOR SHARE OF m,d`, tx.WorkspaceID(), user).Scan(&actor.Role)
-	if err != nil || !policy.Can(ctx, actor, action, policy.Resource{WorkspaceID: tx.WorkspaceID().String()}) {
+	if err != nil {
+		return actor, Missing(err, ErrForbidden)
+	}
+	if !policy.Can(ctx, actor, action, policy.Resource{WorkspaceID: tx.WorkspaceID().String()}) {
 		return actor, ErrForbidden
 	}
 	return actor, nil

@@ -6,7 +6,7 @@ import { api, dataOrThrow, APIError } from './api/client';
 import type { components } from './api/schema.gen';
 import { useSession } from './auth-context';
 type Proposal = components['schemas']['Proposal'];
-function text(value: unknown): string { return DOMPurify.sanitize(JSON.stringify(value, null, 2) ?? '', { ALLOWED_TAGS: [], ALLOWED_ATTR: [], RETURN_DOM_FRAGMENT: true }).textContent ?? ''; }
+function text(value: unknown): string { return DOMPurify.sanitize(JSON.stringify(value, null, 2) ?? '', { ALLOWED_TAGS: [], ALLOWED_ATTR: [], RETURN_DOM_FRAGMENT: true })?.textContent ?? ''; }
 export function Proposals() {
  const [now, setNow] = useState(() => Date.now());
  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);

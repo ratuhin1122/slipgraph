@@ -105,7 +105,7 @@ func (p CreateTask) input() tasks.TaskInput {
 	return tasks.TaskInput{Title: p.Title, Description: p.Description, Status: "todo", OwnerID: p.OwnerID, Start: p.Start, Due: p.Due, EstimateMinutes: p.EstimateMinutes, Milestone: p.Milestone}
 }
 func (p CreateTask) Validate() bool {
-	return strings.TrimSpace(p.Title) != "" && !strings.ContainsRune(p.Title+p.Description, 0) && p.ProjectID != uuid.Nil && (p.OwnerID == nil || *p.OwnerID != uuid.Nil) && validDates(p.Start, p.Due) && tasks.ValidInput(p.input())
+	return strings.TrimSpace(p.Title) != "" && p.ProjectID != uuid.Nil && (p.OwnerID == nil || *p.OwnerID != uuid.Nil) && validDates(p.Start, p.Due) && tasks.ValidInput(p.input())
 }
 func input(t tasks.Task) tasks.TaskInput {
 	return tasks.TaskInput{Title: t.Title, Description: t.Description, Status: t.Status, OwnerID: t.OwnerID, Start: t.Start, Due: t.Due, EstimateMinutes: t.EstimateMinutes, Milestone: t.Milestone}
@@ -124,7 +124,7 @@ func member(ctx context.Context, tx database.TenantTx, id *uuid.UUID) error {
 	var found uuid.UUID
 	err := tx.QueryRow(ctx, `SELECT m.id FROM app.members m JOIN app.objects o ON o.workspace_id=m.workspace_id AND o.id=m.id WHERE m.workspace_id=$1 AND m.id=$2 AND o.deleted_at IS NULL`, tx.WorkspaceID(), id).Scan(&found)
 	if err != nil {
-		return auth.ErrNotFound
+		return auth.Missing(err, auth.ErrNotFound)
 	}
 	return nil
 }

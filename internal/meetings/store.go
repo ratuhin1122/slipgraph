@@ -84,7 +84,7 @@ func link(ctx context.Context, tx database.TenantTx, from, to uuid.UUID, kind st
 }
 func (s *Store) Accept(ctx context.Context, session auth.Session, id, project uuid.UUID, title, mime, key string, size int64) (Meeting, error) {
 	var result Meeting
-	if !validText(title, 200) || size < 1 || size > MaxBytes || Extension(mime) == "" || !strings.HasPrefix(key, session.WorkspaceID.String()+"/") || s.DailyMinutes < 1 || s.DailyMinutes > 100000 {
+	if strings.TrimSpace(title) == "" || !auth.ValidText(title, 200) || size < 1 || size > MaxBytes || Extension(mime) == "" || !strings.HasPrefix(key, session.WorkspaceID.String()+"/") || s.DailyMinutes < 1 || s.DailyMinutes > 100000 {
 		return result, auth.ErrInvalid
 	}
 	e := s.Auth.InTenant(ctx, session, policy.MeetingWrite, "", func(tx database.TenantTx, h policy.Actor) error {
@@ -179,7 +179,7 @@ func (s *Store) Get(ctx context.Context, session auth.Session, id uuid.UUID) (De
 }
 func (s *Store) Transcript(ctx context.Context, session auth.Session, id uuid.UUID, query string, after int) (SegmentPage, error) {
 	out := SegmentPage{Items: []TranscriptSegment{}}
-	if len(query) > 200 || after < -1 {
+	if !auth.ValidText(query, 200) || after < -1 {
 		return out, auth.ErrInvalid
 	}
 	e := s.Auth.InTenant(ctx, session, policy.MeetingRead, "", func(tx database.TenantTx, _ policy.Actor) error {

@@ -15,6 +15,7 @@ import (
 type Config struct {
 	Environment     string
 	HTTPAddr        string
+	MetricsAddr     string
 	DatabaseURL     string
 	RedisURL        string
 	LogLevel        string
@@ -47,15 +48,24 @@ func secret(key, fileKey string) (string, error) {
 	}
 	return os.Getenv(key), nil
 }
+func validAddr(addr string) bool {
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	number, err := strconv.Atoi(port)
+	return err == nil && number >= 1 && number <= 65535
+}
 func Load(defaultAddr string) (Config, error) {
-	c := Config{Environment: env("APP_ENV", "development"), HTTPAddr: env("HTTP_ADDR", defaultAddr), LogLevel: env("LOG_LEVEL", "info"), ShutdownTimeout: 10 * time.Second}
+	c := Config{Environment: env("APP_ENV", "development"), HTTPAddr: env("HTTP_ADDR", defaultAddr), MetricsAddr: os.Getenv("METRICS_ADDR"), LogLevel: env("LOG_LEVEL", "info"), ShutdownTimeout: 10 * time.Second}
 	if c.Environment != "development" && c.Environment != "production" && c.Environment != "test" {
 		return c, errors.New("APP_ENV must be development, test, or production")
 	}
-	if _, port, err := net.SplitHostPort(c.HTTPAddr); err != nil {
+	if !validAddr(c.HTTPAddr) {
 		return c, errors.New("invalid HTTP_ADDR")
-	} else if number, err := strconv.Atoi(port); err != nil || number < 1 || number > 65535 {
-		return c, errors.New("invalid HTTP_ADDR port")
+	}
+	if c.MetricsAddr != "" && (!validAddr(c.MetricsAddr) || c.MetricsAddr == c.HTTPAddr) {
+		return c, errors.New("invalid METRICS_ADDR")
 	}
 	switch c.LogLevel {
 	case "debug", "info", "warn", "error":
