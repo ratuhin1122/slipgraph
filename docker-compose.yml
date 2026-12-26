@@ -27,6 +27,8 @@ x-environment: &runtime-env
   SEARCH_DAILY_TOKENS: '${SEARCH_DAILY_TOKENS:-1000000}'
   MEETING_DAILY_MINUTES: '${MEETING_DAILY_MINUTES:-600}'
   PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:5173}
+  # Private network only: never add this port to a ports list.
+  METRICS_ADDR: ':9090'
 services:
   credentials:
     image: alpine:3.23

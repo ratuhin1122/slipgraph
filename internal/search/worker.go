@@ -15,6 +15,8 @@ import (
 	"github.com/slipgraph/slipgraph/internal/events"
 	"github.com/slipgraph/slipgraph/internal/llm"
 	"github.com/slipgraph/slipgraph/internal/platform/database"
+	"github.com/slipgraph/slipgraph/internal/platform/logging"
+	"github.com/slipgraph/slipgraph/internal/platform/metrics"
 	"github.com/slipgraph/slipgraph/internal/policy"
 )
 
@@ -69,9 +71,14 @@ func (r *Runner) reserve(ctx context.Context, tx database.TenantTx, tokens int64
 	if e == nil && r.Logger != nil {
 		r.Logger.Info("model usage", "workspace_id", tx.WorkspaceID().String(), "input_tokens", tokens, "output_tokens", 0, "cost_microusd", tokens*r.CostPerToken)
 	}
+	if e == nil {
+		metrics.ModelUsage("search", tokens, 0, tokens*r.CostPerToken)
+	}
 	return e
 }
-func (r *Runner) embed(ctx context.Context, text []string) ([][]float32, error) {
+func (r *Runner) embed(ctx context.Context, text []string) (vectors [][]float32, e error) {
+	start := time.Now()
+	defer func() { metrics.ModelCall("embedding", start, e) }()
 	deadline, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	out, e := r.Embedder.Embed(deadline, text)
@@ -257,7 +264,9 @@ func (r *Runner) Process(ctx context.Context, a policy.Actor, id uuid.UUID) erro
 				return r.fail(ctx, a, id, e)
 			}
 
+			start := time.Now()
 			response, e := llm.Attempt(ctx, r.Provider, llm.Request{Prompt: prompt, Schema: AnswerSchema, MaxTokens: 2048}, 30*time.Second, r.Logger)
+			metrics.ModelCall("answer", start, e)
 			workErr = e
 			if e == nil {
 				answer, e := ValidateAnswer(response.JSON, out.Items)
@@ -317,6 +326,21 @@ func (r *Runner) fail(ctx context.Context, a policy.Actor, id uuid.UUID, cause e
 		return events.WriteWorkerAudited(ctx, tx, a, id, "search.failed", events.Payload{After: map[string]string{"status": "failed"}})
 	})
 	return errors.Join(cause, e)
+}
+
+// report counts and logs a finished job. No rows means another worker took it.
+func (r *Runner) report(ctx context.Context, job, message string, a policy.Actor, id uuid.UUID, e error) {
+	if errors.Is(e, pgx.ErrNoRows) {
+		return
+	}
+	if errors.Is(e, auth.ErrLimited) {
+		metrics.JobLimited(job)
+	} else {
+		metrics.Job(job, e)
+	}
+	if e != nil && r.Logger != nil {
+		r.Logger.ErrorContext(ctx, message, "workspace_id", a.WorkspaceID, "run_id", id.String(), logging.Failure(e))
+	}
 }
 func (r *Runner) Tick(ctx context.Context) error {
 	actors, e := r.Store.Auth.ConsumerSessions(ctx)
@@ -379,18 +403,15 @@ func (r *Runner) Tick(ctx context.Context) error {
 			return nil
 		})
 		if e != nil {
+			metrics.Job("search", e)
 			failures = append(failures, e)
 			continue
 		}
 		for _, id := range index {
-			if e := r.Index(ctx, a, id); e != nil && !errors.Is(e, pgx.ErrNoRows) && r.Logger != nil {
-				r.Logger.Error("search indexing failed")
-			}
+			r.report(ctx, "search_index", "search indexing failed", a, id, r.Index(ctx, a, id))
 		}
 		for _, id := range requests {
-			if e := r.Process(ctx, a, id); e != nil && !errors.Is(e, pgx.ErrNoRows) && r.Logger != nil {
-				r.Logger.Error("search request failed")
-			}
+			r.report(ctx, "search", "search request failed", a, id, r.Process(ctx, a, id))
 		}
 	}
 	return errors.Join(failures...)
@@ -403,7 +424,7 @@ func (r *Runner) Run(ctx context.Context) {
 	defer ticker.Stop()
 	for {
 		if e := r.Tick(ctx); e != nil && ctx.Err() == nil && r.Logger != nil {
-			r.Logger.Error("search worker failed")
+			r.Logger.ErrorContext(ctx, "search worker failed", logging.Failure(e))
 		}
 		select {
 		case <-ctx.Done():

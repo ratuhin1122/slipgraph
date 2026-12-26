@@ -1,0 +1,12 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+rule_files: [alerts.yml]
+scrape_configs:
+  - job_name: slipgraph
+    static_configs:
+      - targets: ['api:9090']
+        labels: {service: api}
+      - targets: ['worker:9090']
+        labels: {service: worker}
+# Add an alertmanager_configs block here to send alerts to your on-call tool.

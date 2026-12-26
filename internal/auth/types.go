@@ -11,13 +11,19 @@ import (
 	"time"
 )
 
+// limitError is a type so that logs can name an exhausted quota as such.
+type limitError struct{}
+
+func (limitError) Error() string   { return "too many attempts" }
+func (limitError) QuotaExhausted() {}
+
 var (
-	ErrUnauthenticated = errors.New("authentication required")
-	ErrForbidden       = errors.New("not permitted")
-	ErrConflict        = errors.New("conflict")
-	ErrInvalid         = errors.New("invalid request")
-	ErrLimited         = errors.New("too many attempts")
-	ErrNotFound        = errors.New("not found")
+	ErrUnauthenticated       = errors.New("authentication required")
+	ErrForbidden             = errors.New("not permitted")
+	ErrConflict              = errors.New("conflict")
+	ErrInvalid               = errors.New("invalid request")
+	ErrLimited         error = limitError{}
+	ErrNotFound              = errors.New("not found")
 )
 
 type User struct {

@@ -8,6 +8,8 @@ import (
 	"github.com/slipgraph/slipgraph/internal/auth"
 	"github.com/slipgraph/slipgraph/internal/events"
 	"github.com/slipgraph/slipgraph/internal/platform/database"
+	"github.com/slipgraph/slipgraph/internal/platform/logging"
+	"github.com/slipgraph/slipgraph/internal/platform/metrics"
 	"github.com/slipgraph/slipgraph/internal/policy"
 	"github.com/slipgraph/slipgraph/internal/proposals"
 	"io"
@@ -129,7 +131,9 @@ func (r *Runner) Process(ctx context.Context, service policy.Actor, id uuid.UUID
 			_, runErr = file.Seek(0, io.SeekStart)
 		}
 		if runErr == nil {
+			start := time.Now()
 			segments, runErr = r.Transcriber.Transcribe(work, Recording{File: file, MediaType: m.MediaType, DurationMS: duration})
+			metrics.ModelCall("transcription", start, runErr)
 		}
 		_ = file.Close()
 	}
@@ -284,12 +288,19 @@ func (r *Runner) Tick(ctx context.Context) error {
 			return rows.Err()
 		})
 		if e != nil {
+			metrics.Job("meeting", e)
 			failures = append(failures, e)
 			continue
 		}
 		for _, id := range ids {
-			if e := r.Process(ctx, a, id); e != nil && r.Logger != nil && ctx.Err() == nil {
-				r.Logger.WarnContext(ctx, "consumer failed", "error", e)
+			e := r.Process(ctx, a, id)
+			if errors.Is(e, auth.ErrLimited) {
+				metrics.JobLimited("meeting")
+			} else {
+				metrics.Job("meeting", e)
+			}
+			if e != nil && r.Logger != nil && ctx.Err() == nil {
+				r.Logger.WarnContext(ctx, "consumer failed", logging.Job("meeting"), "workspace_id", a.WorkspaceID, "run_id", id.String(), logging.Failure(e))
 			}
 		}
 	}
@@ -300,7 +311,7 @@ func (r *Runner) Run(ctx context.Context) {
 	defer timer.Stop()
 	for {
 		if e := r.Tick(ctx); e != nil && r.Logger != nil && ctx.Err() == nil {
-			r.Logger.ErrorContext(ctx, "consumer failed", "error", e)
+			r.Logger.ErrorContext(ctx, "consumer failed", logging.Job("meeting"), logging.Failure(e))
 		}
 		select {
 		case <-ctx.Done():

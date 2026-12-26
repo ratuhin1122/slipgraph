@@ -6,6 +6,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/slipgraph/slipgraph/internal/platform/database"
+	"github.com/slipgraph/slipgraph/internal/platform/logging"
+	"github.com/slipgraph/slipgraph/internal/platform/metrics"
 	"github.com/slipgraph/slipgraph/internal/policy"
 	"log/slog"
 	"time"
@@ -114,11 +116,16 @@ func (d *Dispatcher) dispatchWorkspace(ctx context.Context, actor policy.Actor, 
 					if _, err := tx.Exec(ctx, "SAVEPOINT consumer_delivery"); err != nil {
 						return err
 					}
-					if err := consumer.Handle(ctx, tx, actor, eventID); err != nil {
+					err := consumer.Handle(ctx, tx, actor, eventID)
+					metrics.Job("event/"+consumer.Name, err)
+					if err != nil {
 						if _, rollback := tx.Exec(ctx, "ROLLBACK TO SAVEPOINT consumer_delivery"); rollback != nil {
 							return errors.Join(err, rollback)
 						}
 						failed[consumer.Name]++
+						if d.Logger != nil && ctx.Err() == nil {
+							d.Logger.ErrorContext(ctx, "consumer failed", logging.Job(consumer.Name), "workspace_id", workspace.String(), "event_id", eventID.String(), logging.Failure(err))
+						}
 						failures = append(failures, err)
 						complete = false
 						continue
@@ -155,7 +162,7 @@ func (d *Dispatcher) Run(ctx context.Context) {
 	defer cleanup.Stop()
 	for {
 		if err := d.Dispatch(ctx); err != nil && ctx.Err() == nil {
-			d.Logger.Error("consumer failed", "error", err)
+			d.Logger.ErrorContext(ctx, "consumer failed", logging.Job("dispatcher"), logging.Failure(err))
 		}
 		select {
 		case <-ctx.Done():
@@ -163,7 +170,7 @@ func (d *Dispatcher) Run(ctx context.Context) {
 		case <-ticker.C:
 		case <-cleanup.C:
 			if err := d.Sessions.Prune(ctx); err != nil {
-				d.Logger.Error("consumer failed", "error", err)
+				d.Logger.ErrorContext(ctx, "consumer failed", logging.Job("dispatcher"), logging.Failure(err))
 			}
 		}
 	}

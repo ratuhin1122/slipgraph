@@ -384,3 +384,40 @@ the page snapshots Playwright records.
 | Playwright, installed Chrome, real stack in mock mode | 9 of 9 pass, three runs in a row |
 | Frontend typecheck, lint, 20 unit tests, build, `npm audit` | Pass, 0 vulnerabilities |
 | Full Go suite in normal and RLS-only mode (no Go code changed) | Pass, 50 tests and 1 intentional skip in each |
+
+## Phase 10: logs, metrics and alerts
+
+### Added
+
+- **Logs:** each request line has its route pattern, and each failure names a kind of
+  error (such as `database_42501`, `timeout` or `limited`). Error text is still never
+  logged, because it can quote content or secrets.
+- **Metrics:** `METRICS_ADDR` serves Prometheus totals on a separate private listener:
+  requests, latency, queue depth and age, jobs, model latency, tokens and cost, and open
+  websockets. No workspace, user or content appears in them.
+- **Alerts:** 12 rules in `deploy/monitoring/alerts.yml`, with tests in `alerts_test.yml`.
+  `docker-compose.monitoring.yml` starts a Prometheus. No notification target is set up.
+- **`docs/OPERATIONS.md`:** every log field, metric and alert, with first steps.
+- **Tests:** `TestMetricsShowRequestsQueuesJobsAndModels`, `TestMetricsCountOpenWebsockets`,
+  `TestRequestLogExplainsFailures`, `TestFailureNamesTheKindAndNothingElse`.
+
+### Found and fixed
+
+- A 500 response and a failed job were logged without any cause, so nobody could tell a
+  database fault from a timeout. The logger removed the error text and put nothing in
+  its place. `TestRequestLogExplainsFailures` and `TestFailureNamesTheKindAndNothingElse`.
+
+### Found, not changed
+
+- While a workspace is over its budget, its search-index jobs are tried again, and
+  logged, about every second.
+
+### Results
+
+| Check | Result |
+|---|---|
+| `go vet`, unit tests with `-race`, golangci-lint, database integration | Pass |
+| Auth integration, 54 tests, normal and RLS-only mode | 53 pass, 1 intentional skip, in each |
+| `promtool` check and rule tests, Prometheus 3.7.3 | Pass, 12 rules |
+| Real Prometheus with the running stack | Read the API and worker; all 12 rules healthy. `/metrics` on the web and API ports: 404 |
+| Worker stopped on purpose | `ServiceDown` and `QueueMetricsStale` became pending within 45 seconds; not watched until they fired |

@@ -492,3 +492,11 @@ session/policy checks but exclude HTTP, worker queue and provider latency. The J
 report records warmups, samples, dimensions, distribution, host and Docker resources.
 The README GIF consists of actual paused UI states, compressed in time, not fabricated
 screens or a claim of real-model behavior. See docs/SHOWCASE.md for reproduction.
+
+## Operations
+
+The API and worker serve Prometheus totals on a private listener (`METRICS_ADDR`), apart
+from the public API. The handler checks the public `health:read` action, because the
+totals name no workspace. The worker measures queues every 15 seconds through each
+workspace's own service session, and publishes only when all could be read. Logs keep
+a strict allow-list. See [OPERATIONS.md](OPERATIONS.md) and [ROLLBACK.md](ROLLBACK.md).

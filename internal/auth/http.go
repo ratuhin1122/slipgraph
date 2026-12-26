@@ -71,6 +71,10 @@ func Error(w http.ResponseWriter, err error) {
 		message = "too many attempts"
 		w.Header().Set("Retry-After", "60")
 	}
+	// The request log records what kind of error the client was not told about.
+	if log, ok := w.(interface{ Failed(error) }); ok && code == 500 {
+		log.Failed(err)
+	}
 	JSON(w, code, map[string]string{"error": message})
 }
 func Decode(w http.ResponseWriter, r *http.Request, target interface{}) error {

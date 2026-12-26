@@ -15,6 +15,7 @@ import (
 	"github.com/slipgraph/slipgraph/internal/auth"
 	"github.com/slipgraph/slipgraph/internal/events"
 	"github.com/slipgraph/slipgraph/internal/platform/database"
+	"github.com/slipgraph/slipgraph/internal/platform/metrics"
 	"github.com/slipgraph/slipgraph/internal/policy"
 )
 
@@ -389,7 +390,7 @@ func (g *GitHub) Run(ctx context.Context) {
 				continue
 			}
 			for _, a := range actors {
-				_ = g.Sweep(ctx, a)
+				metrics.Job("github_sweep", g.Sweep(ctx, a))
 			}
 		}
 	}
