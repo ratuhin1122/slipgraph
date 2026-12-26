@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -490,5 +491,55 @@ func TestOneWorkspacesFaultDoesNotStopOthers(t *testing.T) {
 	}
 	if status := decode[struct{ Status string }](t, b.request("GET", "/search/"+request.ID.String(), nil, false), 200).Status; status != "complete" {
 		t.Errorf("workspace B's question is %q", status)
+	}
+}
+
+// embedFunc runs before each embedding call, standing for whatever happens meanwhile.
+type embedFunc func()
+
+func (embedFunc) Model() string { return llm.MockEmbedder{}.Model() }
+func (f embedFunc) Embed(ctx context.Context, texts []string) ([][]float32, error) {
+	f()
+	return llm.MockEmbedder{}.Embed(ctx, texts)
+}
+
+// Editing an item while it is being indexed must not hide it from search until the
+// abandoned attempt's lease runs out.
+func TestItemEditedDuringIndexingIsFoundAtOnce(t *testing.T) {
+	f := newSecurityFixture(t)
+	ctx := context.Background()
+	user, task := f.users[0], f.objects[0].Task.String()
+	dispatcher := f.dispatcher(f.broker)
+	if e := dispatcher.Dispatch(ctx); e != nil {
+		t.Fatal(e)
+	}
+	if e := f.searcher(nil).Tick(ctx); e != nil {
+		t.Fatal(e)
+	}
+	edit := func(version int, title string) {
+		body := map[string]interface{}{"title": title, "description": "", "status": "todo", "owner_id": nil, "start": "2030-01-01T00:00:00Z", "due": "2030-01-02T00:00:00Z", "estimate_minutes": 60, "milestone": false, "version": version}
+		if w := user.request("PUT", "/tasks/"+task, body, true); w.Code != 200 {
+			t.Fatal(w.Code, w.Body)
+		}
+		if e := dispatcher.Dispatch(ctx); e != nil {
+			t.Fatal(e)
+		}
+	}
+	edit(1, "First title")
+	var once sync.Once
+	interrupted := f.searcher(nil)
+	interrupted.Embedder = embedFunc(func() { once.Do(func() { edit(2, "Zebra crossing") }) })
+	if e := interrupted.Tick(ctx); e != nil {
+		t.Fatal(e)
+	}
+	if e := f.searcher(nil).Tick(ctx); e != nil {
+		t.Fatal(e)
+	}
+	request := decode[struct{ ID string }](t, user.request("POST", "/search", map[string]string{"query": "Zebra crossing"}, true), 202)
+	if e := f.searcher(nil).Tick(ctx); e != nil {
+		t.Fatal(e)
+	}
+	if w := user.request("GET", "/search/"+request.ID, nil, false); !strings.Contains(w.Body.String(), "Zebra crossing") {
+		t.Fatalf("the edited task is not found: %s", w.Body)
 	}
 }

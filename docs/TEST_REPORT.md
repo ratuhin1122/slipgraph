@@ -7,13 +7,13 @@ The project rules followed are in `AGENTS.md`; there is no `CLAUDE.md`.
 
 ## Summary (2026-12-26, branch `test/full-verification`)
 
-All phases, 0 to 12, were carried out, and the last full run passed. **CI itself has not
-run:** nothing was pushed. Its new steps were run on the development computer instead,
-except where "Gaps" says otherwise.
+All phases, 0 to 12, were carried out, and the last full run passed on the development
+computer. The first CI run on GitHub failed in two jobs, `compose` and `mutation`. "After
+the first CI run", at the end, gives the causes and fixes.
 
 | | Before | Now |
 |---|---|---|
-| Integration tests of the application, each also run with only row-level security in place | 15 | 53 |
+| Integration tests of the application, each also run with only row-level security in place | 15 | 54 |
 | Browser flow steps | 0 | 9 |
 | Property tests, alert rule tests, migration down/up test, deploy and restore drills | none | added |
 
@@ -34,6 +34,7 @@ One more integration test, the opt-in 100,000-item search benchmark, is always s
 | 10 Metrics and alerts | 4 tests, 12 tested alert rules | 1 |
 | 11 Deployment | 3 tests, 2 drills | 0 |
 | 12 CI | CI jobs; one hidden test added to Git | 1 |
+| After the first CI run | 1 test | 1 |
 
 Each phase below names its bugs and the test that reproduces each one. The most serious:
 while Redis was down, one failed chat notification stopped approved changes from being
@@ -61,8 +62,8 @@ proposals figure covers only the 15% of that package that fast tests reach.
 
 ### Gaps and risks
 
-- Not run: the new CI jobs on GitHub's runners (Linux, Go 1.26), and Playwright's own
-  Chromium (installed Chrome was used).
+- Not run on the development computer: Playwright's own Chromium (installed Chrome was
+  used). The CI browser job uses it, and passed.
 - No real model, transcription or GitHub service was contacted, so real model quality and
   resistance to prompt injection are unproven. The tests prove that a hostile model can
   only suggest changes.
@@ -554,3 +555,17 @@ The migration cycle runs with the database integration tests.
 | Restore drill, second run | Pass, 101 s, of which 43 s to restore |
 | Final full run: vet, unit, lint, database integration, frontend checks | Pass |
 | Final full run: auth integration, 54 tests, normal and RLS-only mode | 53 pass, 1 intentional skip, in each |
+
+### After the first CI run
+
+The first run on GitHub, for commit `fee88d7`, failed in two jobs.
+
+| Failure | Cause | Fix |
+|---|---|---|
+| `compose`, search smoke test: "objects did not index" | A bug in the app, older than this branch. An item that changed while being indexed kept its lease, so search could not find it for up to a minute. | The lease is released and the next pass indexes the item. Reproducing test: `TestItemEditedDuringIndexingIsFoundAtOnce` |
+| `mutation`, risk package: runner stopped the job | One deliberate bug makes the critical-path walk loop forever while using more and more memory | The job limits memory and gives each deliberate bug 20 seconds. In a Linux container the score is 92.81%, floor 88% |
+
+`compose` had also failed in the last two runs on `main`, at a later step that this run did
+not reach: Docker refuses a chosen container address on a network without a set subnet.
+`deploy/ci-network.yml` now sets one, for CI only. With these fixes, all steps of the
+`compose` job passed on a separate local stack.

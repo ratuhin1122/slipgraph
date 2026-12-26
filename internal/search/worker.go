@@ -157,11 +157,13 @@ func (r *Runner) Index(ctx context.Context, a policy.Actor, id uuid.UUID) error 
 			return e
 		}
 		live, e := load(ctx, tx, a, id)
-		if e != nil {
+		if e != nil && !errors.Is(e, auth.ErrNotFound) {
 			return e
 		}
-		if live.ContentHash != d.ContentHash || current != generation {
-			return auth.ErrConflict
+		if e != nil || live.ContentHash != d.ContentHash || current != generation {
+			// Changed meanwhile. Give up the lease so the next tick indexes it afresh.
+			_, e = tx.Exec(ctx, `UPDATE app.search_index_jobs SET lease_until=NULL,retry_at=now() WHERE workspace_id=$1 AND object_id=$2`, tx.WorkspaceID(), id)
+			return e
 		}
 		if _, e = tx.Exec(ctx, `DELETE FROM app.embeddings WHERE workspace_id=$1 AND object_id=$2`, tx.WorkspaceID(), id); e != nil {
 			return e

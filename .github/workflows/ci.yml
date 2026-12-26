@@ -69,7 +69,8 @@ jobs:
       # Fails if tests catch a smaller share of deliberate bugs than the floor.
       - run: go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.10.2
       - run: gremlins unleash --schemata --workers 2 --threshold-efficacy 95 ./internal/policy
-      - run: gremlins unleash --schemata --workers 2 --threshold-efficacy 88 ./internal/risk
+      # One deliberate bug loops forever while allocating. The limits stop it before the runner dies.
+      - run: ulimit -v 6000000 && gremlins unleash --schemata --workers 2 --timeout-max 20s --threshold-efficacy 88 ./internal/risk
   alerts:
     runs-on: ubuntu-latest
     steps:
@@ -125,6 +126,8 @@ jobs:
       TRANSCRIPTION_PROVIDER: mock
       EMBEDDING_PROVIDER: mock
       LLM_DAILY_TOKENS: 1000000
+      # A fixed subnet lets the last step occupy the API's old address.
+      COMPOSE_FILE: docker-compose.yml:deploy/ci-network.yml
       LLM_DAILY_COST_MICROUSD: 10000000
     steps:
       - uses: actions/checkout@v4
