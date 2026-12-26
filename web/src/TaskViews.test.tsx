@@ -9,4 +9,9 @@ test('timeline draws dependency arrows, highlights risk, and opens a task by key
   const select = vi.fn(); const { container } = render(<Timeline tasks={[a, b]} impacts={new Map([['a', impact]])} dependencies={[{ task_id: 'b', blocker_id: 'a' }]} launchDue={b.due} canWrite={false} onMove={vi.fn()} onSelect={select} />);
   expect(screen.getByRole('img', { name: 'Task timeline with finish-to-start dependency arrows' })).toBeInTheDocument(); expect(container.querySelectorAll('path[marker-end]')).toHaveLength(1); expect(container.querySelector('rect.fill-rose-500')).not.toBeNull(); fireEvent.keyDown(screen.getByRole('button', { name: 'Open Design' }), { key: 'Enter' }); expect(select).toHaveBeenCalledWith(a);
 });
+test('a task finished years early is drawn at its plan and does not stretch the timeline', () => {
+  const early: TaskImpact = { ...impact, earliest_start: '2026-12-26T00:00:00Z', earliest_finish: '2026-12-26T04:00:00Z', risk: 'none' };
+  render(<Timeline tasks={[{ ...a, status: 'done' }, b]} impacts={new Map([['a', early]])} dependencies={[]} launchDue={b.due} canWrite={false} onMove={vi.fn()} onSelect={vi.fn()} />);
+  expect(screen.getByText('Jan 1')).toBeInTheDocument(); expect(screen.queryByText('Dec 26')).not.toBeInTheDocument(); expect(screen.getByText(/finished early, 2026-12-26/)).toBeInTheDocument();
+});
 test('a viewer cannot move tasks between Kanban columns', () => { const move = vi.fn(); render(<Kanban tasks={[a]} impacts={new Map([['a', impact]])} canWrite={false} onMove={move} onSelect={vi.fn()} />); const card = screen.getByRole('button', { name: /Design/ }); expect(card).toHaveAttribute('draggable', 'false'); fireEvent.drop(screen.getByRole('region', { name: 'Done' }), { dataTransfer: { getData: () => 'a' } }); expect(move).not.toHaveBeenCalled(); expect(screen.getByText('high risk · critical')).toBeInTheDocument(); });

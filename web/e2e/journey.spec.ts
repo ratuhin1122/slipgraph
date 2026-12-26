@@ -49,8 +49,9 @@ test('sign up, sign out and sign in', async () => {
 });
 
 test('create a workspace', async () => {
-  owner.once('dialog', dialog => void dialog.accept('Launch team'));
   await owner.getByRole('button', { name: 'New workspace' }).click();
+  await owner.getByRole('dialog').getByLabel('Name').fill('Launch team');
+  await owner.getByRole('button', { name: 'Create workspace' }).click();
   await expect(owner.getByLabel('Workspace', { exact: true }).locator('option:checked')).toHaveText('Launch team');
   await expect(owner.getByRole('heading', { name: 'Your projects' })).toBeVisible();
 });

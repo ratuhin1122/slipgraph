@@ -4,6 +4,8 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // The content security policy allows only same-origin files, never data: URLs.
+  build: { assetsInlineLimit: 0 },
   html: { cspNonce: "__SLIPGRAPH_NONCE__" },
   server: { proxy: { '/api': { target: 'http://localhost:8080', ws: true, rewrite: (path) => path.replace(/^\/api/, '') } } },
   // Separate processes and one worker bound local test memory use.

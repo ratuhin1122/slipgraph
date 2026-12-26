@@ -1,26 +1,110 @@
 @import "tailwindcss";
-@theme { --font-sans: ui-sans-serif, system-ui, sans-serif; }
-@layer base {
- body { @apply m-0 min-h-screen bg-slate-950 font-sans text-slate-100 antialiased; }
- button,select { @apply cursor-pointer; }
- button:disabled,fieldset:disabled { @apply cursor-not-allowed opacity-50; }
- label { @apply grid gap-2 text-sm text-slate-300; }
- input:not([type="checkbox"]),textarea,select { @apply min-w-0 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-slate-100 outline-none focus:border-emerald-500; }
- table { @apply w-full text-left text-sm; }
- th { @apply border-b border-slate-700 bg-slate-900 px-4 py-3 text-xs font-medium uppercase tracking-wide text-slate-400; }
- td { @apply border-b border-slate-800 px-4 py-4; }
+@import "@fontsource-variable/plus-jakarta-sans";
+
+/* Design system: teal is the brand, orange is reserved for schedule slip, rose for high risk.
+   Components use these tokens, never raw colors. All text pairs are at least 4.5:1. */
+@theme {
+  --font-sans: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-canvas: #f4f8f7;
+  --color-surface: #ffffff;
+  --color-sunken: #ebf2f1;
+  --color-line: #dbe6e4;
+  --color-line-strong: #b4c8c5;
+  --color-ink: #0f2e2c;
+  --color-ink-2: #44605d;
+  --color-ink-3: #587370;
+  --color-brand: #0f766e;
+  --color-brand-strong: #115e59;
+  --color-brand-soft: #dcf4ef;
+  --color-shell: #0b2b2a;
+  --color-shell-raised: #143b39;
+  --color-shell-line: #21504d;
+  --color-shell-text: #a9c8c4;
+  --color-slip: #ea580c;
+  --color-slip-strong: #b03d08;
+  --color-slip-soft: #ffeede;
+  --color-danger: #be123c;
+  --color-danger-soft: #ffe9ed;
+  --color-info: #0369a1;
+  --color-info-soft: #e2f2fc;
+  --shadow-card: 0 1px 2px rgb(15 46 44 / 0.05);
+  --shadow-lift: 0 1px 2px rgb(15 46 44 / 0.06), 0 10px 24px -10px rgb(15 46 44 / 0.22);
+  --shadow-overlay: 0 24px 64px -16px rgb(11 43 42 / 0.45);
+  --animate-rise: rise 0.28s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  --animate-slide: slide 0.26s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes slide { from { opacity: 0; transform: translateX(32px); } }
 }
+
+@layer base {
+  html { @apply bg-canvas; }
+  body { @apply m-0 min-h-dvh bg-canvas font-sans text-[15px] leading-relaxed text-ink antialiased; }
+  h1, h2, h3 { @apply text-balance; }
+  button, select, summary { @apply cursor-pointer; }
+  button:disabled, fieldset:disabled, select:disabled { @apply cursor-not-allowed; }
+  button:disabled, fieldset:disabled { @apply opacity-50; }
+  fieldset:disabled button { @apply opacity-100; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-brand; }
+  label { @apply grid gap-1.5 text-sm font-semibold text-ink; }
+  input:not([type="checkbox"], [type="radio"]), textarea, select {
+    @apply min-h-11 w-full min-w-0 rounded-lg border border-line-strong bg-surface px-3 py-2 text-[15px] font-normal text-ink transition-colors placeholder:text-ink-3 hover:border-ink-3;
+  }
+  input:not([type="checkbox"], [type="radio"]):focus-visible, textarea:focus-visible, select:focus-visible {
+    @apply border-brand outline-2 outline-offset-0 outline-brand;
+  }
+  input:read-only, input:disabled, textarea:disabled, select:disabled { @apply bg-sunken; }
+  input[type="checkbox"], input[type="radio"] { @apply accent-brand; }
+  input[type="file"] {
+    @apply cursor-pointer border-2 border-dashed bg-canvas p-3 text-ink-2 file:mr-4 file:cursor-pointer file:rounded-md file:border-0 file:bg-brand-soft file:px-4 file:py-2 file:font-semibold file:text-brand-strong;
+  }
+  textarea { @apply leading-relaxed; }
+  table { @apply w-full text-left text-sm; }
+  thead th { @apply border-b border-line bg-canvas px-5 py-3 text-xs font-semibold whitespace-nowrap text-ink-2; }
+  td { @apply border-b border-line px-5 py-3.5; }
+  tbody tr:last-child > * { @apply border-b-0; }
+  dialog { @apply text-ink backdrop:bg-shell/55 backdrop:backdrop-blur-[2px]; }
+}
+
+@utility btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold whitespace-nowrap transition duration-150 active:translate-y-px; }
+@utility panel { @apply rounded-xl border border-line bg-surface p-5 shadow-card sm:p-6; }
+
 @layer components {
- .primary { @apply rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-400; }
- .secondary { @apply rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300 hover:border-slate-500; }
- .panel { @apply rounded-xl border border-slate-800 bg-slate-900/40 p-6; }
- .page-title { @apply text-3xl font-semibold tracking-tight; }
- .eyebrow { @apply text-xs font-semibold uppercase tracking-widest text-emerald-400; }
- .nav-link { @apply text-sm text-slate-400 hover:text-slate-100; }
- .badge { @apply inline-flex rounded-full px-2 py-1 text-[11px] font-medium; }
- .metric { @apply grid gap-2 rounded-xl border border-slate-800 bg-slate-900/40 p-4; }
- .metric span { @apply text-xs uppercase tracking-wide text-slate-500; }
- .metric strong { @apply text-2xl font-semibold; }
- .tab { @apply rounded-md px-4 py-2 text-sm capitalize text-slate-400; }
- .tab.active { @apply bg-slate-800 text-slate-100; }
+  .page { @apply mx-auto w-full animate-rise px-4 py-6 sm:px-8 sm:py-9; }
+  .page-title { @apply text-[1.75rem] leading-tight font-bold tracking-[-0.025em] text-ink sm:text-[2rem]; }
+  .section-title { @apply text-lg leading-snug font-bold tracking-[-0.01em]; }
+  .lede { @apply mt-2 max-w-[65ch] text-ink-2; }
+  .hint { @apply text-[13px] leading-relaxed font-normal text-ink-3; }
+
+  .primary { @apply btn bg-brand text-white shadow-card hover:bg-brand-strong; }
+  .secondary { @apply btn border border-line-strong bg-surface text-ink hover:border-ink-3 hover:bg-canvas; }
+  .danger { @apply btn bg-danger text-white hover:brightness-90; }
+  .quiet { @apply btn px-3 text-ink-2 hover:bg-sunken hover:text-ink; }
+  .quiet-danger { @apply btn px-3 text-danger hover:bg-danger-soft; }
+  .icon-button { @apply grid size-10 shrink-0 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-sunken hover:text-ink; }
+  .link { @apply inline-flex items-center gap-1.5 text-sm font-semibold text-brand underline-offset-4 hover:text-brand-strong hover:underline; }
+
+  .panel-link { @apply panel block transition duration-200 hover:-translate-y-0.5 hover:border-brand hover:shadow-lift; }
+  .table-frame { @apply overflow-x-auto rounded-xl border border-line bg-surface shadow-card; }
+  .badge { @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap; }
+  .notice { @apply flex items-start gap-2.5 rounded-lg px-4 py-3 text-sm; }
+
+  .segments { @apply inline-flex rounded-lg bg-sunken p-1; }
+  .segment { @apply relative inline-flex shrink-0 whitespace-nowrap min-h-9 items-center justify-center gap-2 rounded-md px-3.5 text-sm font-semibold text-ink-2 transition-colors hover:text-ink; }
+  .segment.active { @apply bg-surface text-ink shadow-card; }
+
+  .nav-item { @apply flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium text-shell-text transition-colors hover:bg-shell-raised hover:text-white; }
+  .nav-item[aria-current="page"] { @apply bg-shell-raised font-semibold text-white; }
+  .shell-control { @apply rounded-lg border border-shell-line bg-shell-raised text-sm text-white transition-colors hover:border-shell-text; }
+}
+
+/* Sign-in picture: one task slips, and the tasks after it follow. */
+@keyframes slip-grow { 0%, 22% { transform: scaleX(0); } 40%, 88% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
+@keyframes slip-push { 0%, 26% { transform: translateX(0); } 46%, 88% { transform: translateX(72px); } 100% { transform: translateX(0); } }
+.slip-grow { transform-box: fill-box; transform-origin: left; animation: slip-grow 8s ease-in-out infinite; }
+.slip-push { animation: slip-push 8s ease-in-out infinite; }
+.slip-push-late { animation: slip-push 8s 0.15s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, ::backdrop { animation: none !important; transition: none !important; }
+  .slip-push, .slip-push-late { transform: translateX(72px); }
 }
