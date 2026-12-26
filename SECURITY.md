@@ -10,7 +10,7 @@ controls, tests, disabled features and deployment responsibilities.
 
 **Do not disclose exploits, credentials or tenant data in a public issue or pull request.**
 
-Use [GitHub private vulnerability reporting](https://github.com/ratuhin1122/slipgraph/security/advisories/new)
+Use [GitHub private vulnerability reporting](https://github.com/slipgraph/slipgraph/security/advisories/new)
 if that option is available for this repository. Enabling it is a repository-owner
 setting; this file does not imply that it has been enabled. If no private reporting
 channel is available, open a public issue asking the maintainer for a private
