@@ -228,3 +228,43 @@ None.
 
 See Phase 4: both were checked in one run. Tests now share one Postgres server per
 test program, each with its own copy of the migrated database, to shorten the suite.
+
+## Phase 6: agent safety
+
+### Added
+
+- `TestTakenOverModelCanOnlySuggest`: planted text in a chat message and a task
+  description controls the model completely. A well-formed change becomes a pending
+  proposal; a self-approved change, a tool call and another workspace's task are
+  refused. No task changes, and the planted text never leaves the data section.
+- `TestInventedEvidenceIsRefused`: automatic delay detection refuses a quote that is
+  not in the message.
+
+Existing tests already covered the rest and still pass: unapproved, expired, tampered,
+rejected and replayed proposals, a demoted approver, quota exhaustion and invalid
+model output (`TestAgentSafetyFoundation`), transcripts (`TestMeetingsSecurityAndPipeline`),
+GitHub text (`TestGitHubOAuthWebhookAndDelayIsolation`), and inert rendering
+(`Chat.test.tsx`, `Proposals.test.tsx`, `AgentFeatures.test.tsx`, `Search.test.tsx`).
+
+### Bugs found
+
+None.
+
+### Known gaps
+
+- The offline demo model skips messages with some known attack phrases, so older tests
+  that use it prove less than they seem to. The new tests use a hostile model instead.
+- The product has no comments, so there is no comment fixture.
+
+### Results
+
+| Check | Result |
+|---|---|
+| `go vet`, unit tests with `-race`, golangci-lint, database integration | Pass |
+| Auth integration, 48 tests | 47 pass, 1 intentional skip |
+| Same suite with application workspace filters removed | 47 pass, 1 intentional skip |
+
+In the first run, with four test programs at once, one sign-in in
+`TestEveryEndpointForEveryRole` returned 500. The computer was so overloaded that a
+password check took over 10 seconds, and Postgres then closed the idle transaction.
+All 24 tests of that half passed when run again without the overload.
