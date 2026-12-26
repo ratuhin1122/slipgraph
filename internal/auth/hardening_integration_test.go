@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/redis/go-redis/v9"
 	"github.com/slipgraph/slipgraph/internal/auth"
 	"github.com/slipgraph/slipgraph/internal/chat"
 	"github.com/slipgraph/slipgraph/internal/events"
@@ -32,8 +31,6 @@ import (
 	"github.com/slipgraph/slipgraph/internal/risk"
 	"github.com/slipgraph/slipgraph/internal/search"
 	"github.com/slipgraph/slipgraph/internal/tasks"
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/wait"
 )
 
 type securityObjects struct {
@@ -79,23 +76,7 @@ func newSecurityFixture(t *testing.T) *securityFixture {
 	}
 	// Resource presence authorization fails before touching Redis. Real socket
 	// subscriptions/flood/revocation use TestChatRealtimeIsolation with real Redis.
-
-	redisContainer, e := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{ContainerRequest: testcontainers.ContainerRequest{Image: "redis:7-alpine", ExposedPorts: []string{"6379/tcp"}, WaitingFor: wait.ForListeningPort("6379/tcp")}, Started: true})
-	if e != nil {
-		t.Fatal(e)
-	}
-	t.Cleanup(func() { _ = redisContainer.Terminate(context.Background()) })
-	host, e := redisContainer.Host(ctx)
-	if e != nil {
-		t.Fatal(e)
-	}
-	port, e := redisContainer.MappedPort(ctx, "6379/tcp")
-	if e != nil {
-		t.Fatal(e)
-	}
-	cache := redis.NewClient(&redis.Options{Addr: host + ":" + port.Port()})
-	t.Cleanup(func() { _ = cache.Close() })
-	f.broker = &realtime.Broker{Redis: cache}
+	f.broker = &realtime.Broker{Redis: testdb.Redis(t)}
 	gateway := realtime.New(ctx, httpAuth, &chat.Store{Auth: f.identity}, f.broker)
 	t.Cleanup(gateway.Shutdown)
 	f.handler = httpserver.NewRealtimeAPI(f.logger, httpAuth, gateway)

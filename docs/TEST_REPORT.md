@@ -205,3 +205,26 @@ Phases 4 and 5 were checked together, on the exact files of both commits.
 
 An earlier run hit the 20-minute limit because other heavy tests ran beside it.
 Frontend checks were not repeated, because no frontend file changed.
+
+## Phase 5: safe retries and idempotency
+
+### Added
+
+- `TestDoubleSubmittedApprovalAppliesOnce`: simultaneous and repeated approvals, then
+  two dispatchers at once. One approval, one task change, one audit row each.
+- `TestRedeliveredEventsRepeatNothing`: every event is delivered again to every
+  consumer; tasks, proposals, messages, mentions, assessments, events and audit rows
+  stay the same and the audit chain stays valid.
+- `TestRetriedAgentRunProposesOnce`, `TestTwoWorkersRunAJobOnce` and
+  `TestResentMessageIsStoredOnce`.
+- Webhook redelivery and repeated execution were already covered by
+  `TestGitHubOAuthWebhookAndDelayIsolation` and the proposal integration test.
+
+### Bugs found
+
+None.
+
+### Results
+
+See Phase 4: both were checked in one run. Tests now share one Postgres server per
+test program, each with its own copy of the migrated database, to shorten the suite.
