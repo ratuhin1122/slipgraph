@@ -71,12 +71,12 @@ func (s *Service) Switch(ctx context.Context, session Session, ticket, oldToken 
 		return result, ErrInvalid
 	}
 	if err := s.pool.QueryRow(ctx, `SELECT workspace_id,id FROM identity.sessions WHERE token_hash=$1 AND user_id=$2 AND kind='switch' AND expires_at>$3 AND revoked_at IS NULL`, tokenHash(ticket), session.User.ID, s.now()).Scan(&scope, &ticketID); err != nil {
-		return result, ErrUnauthenticated
+		return result, Missing(err, ErrUnauthenticated)
 	}
 	err := database.WithTenant(ctx, s.pool, scope, func(tx database.TenantTx) error {
 		var role policy.Role
 		if err := tx.QueryRow(ctx, `SELECT role FROM app.members WHERE user_id=$1 AND workspace_id=$2 FOR SHARE`, session.User.ID, scope).Scan(&role); err != nil {
-			return ErrUnauthenticated
+			return Missing(err, ErrUnauthenticated)
 		}
 		actor := policy.Actor{ID: session.User.ID.String(), WorkspaceID: scope.String(), Role: role}
 		if !policy.Can(ctx, actor, policy.SessionWrite, policy.Resource{WorkspaceID: scope.String(), OwnerID: actor.ID}) {
@@ -84,7 +84,7 @@ func (s *Service) Switch(ctx context.Context, session Session, ticket, oldToken 
 		}
 		var consumed uuid.UUID
 		if err := tx.QueryRow(ctx, `UPDATE identity.sessions SET revoked_at=$3 WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL AND expires_at>$3 RETURNING id`, ticketID, session.User.ID, s.now()).Scan(&consumed); err != nil {
-			return ErrUnauthenticated
+			return Missing(err, ErrUnauthenticated)
 		}
 		var err error
 		result, err = s.issue(ctx, tx, session.User, role, oldToken, uuid.Nil, time.Time{})
@@ -125,7 +125,7 @@ func (s *Service) ChangeRole(ctx context.Context, session Session, memberID uuid
 		}
 		var target Member
 		if err := tx.QueryRow(ctx, `SELECT id,user_id,role,version FROM app.members WHERE id=$1 AND workspace_id=$2 FOR UPDATE`, memberID, session.WorkspaceID).Scan(&target.ID, &target.UserID, &target.Role, &target.Version); err != nil {
-			return ErrNotFound
+			return Missing(err, ErrNotFound)
 		}
 		if !policy.Can(ctx, actor, policy.MemberRoleChange, policy.Resource{WorkspaceID: actor.WorkspaceID, OwnerID: target.UserID.String()}) {
 			return ErrForbidden
@@ -191,12 +191,12 @@ func (s *Service) AcceptInvite(ctx context.Context, session Session, token, oldT
 	}
 	// Token lookup is restricted to the authenticated user's verified identity.
 	if err := s.pool.QueryRow(ctx, `SELECT id,workspace_id,role FROM identity.invites WHERE token_hash=$1 AND email=$2 AND used_at IS NULL AND expires_at>$3`, tokenHash(token), session.User.Email, s.now()).Scan(&inviteID, &scope, &role); err != nil {
-		return result, ErrNotFound
+		return result, Missing(err, ErrNotFound)
 	}
 	err := database.WithTenant(ctx, s.pool, scope, func(tx database.TenantTx) error {
 		var consumed uuid.UUID
 		if err := tx.QueryRow(ctx, `UPDATE identity.invites SET used_at=$4 WHERE id=$1 AND workspace_id=$2 AND email=$3 AND used_at IS NULL AND expires_at>$4 RETURNING id`, inviteID, scope, session.User.Email, s.now()).Scan(&consumed); err != nil {
-			return ErrNotFound
+			return Missing(err, ErrNotFound)
 		}
 		// Possession of the one-use invitation and matching authenticated email create
 		// a new verified membership, not an arbitrary request-selected scope.

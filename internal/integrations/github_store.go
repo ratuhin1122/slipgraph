@@ -196,7 +196,7 @@ func (g *GitHub) Configure(ctx context.Context, s auth.Session, in GitHubSetup) 
 	e = g.Auth.InTenant(ctx, s, policy.IntegrationManage, "", func(tx database.TenantTx, _ policy.Actor) error {
 		var channel uuid.UUID
 		if e := tx.QueryRow(ctx, `SELECT c.id FROM app.channels c JOIN app.objects o ON o.workspace_id=c.workspace_id AND o.id=c.id WHERE c.workspace_id=$1 AND c.id=$2 AND o.deleted_at IS NULL`, tx.WorkspaceID(), in.ChannelID).Scan(&channel); e != nil {
-			return auth.ErrNotFound
+			return auth.Missing(e, auth.ErrNotFound)
 		}
 		tag, e := tx.Exec(ctx, `UPDATE app.github_connections SET repository=$3,repository_id=$4,channel_id=$5,stale_days=$6,delay_days=$7,route_hash=$8,webhook_cipher=$9,requested_by=$10 WHERE workspace_id=$1 AND id=$2 AND connected AND access_cipher=$11 AND (repository_id IS NULL OR repository_id=$4)`, tx.WorkspaceID(), id, in.Repository, repo, in.ChannelID, in.StaleDays, in.DelayDays, digest(routing), encryptedSecret, s.User.ID, encrypted)
 		if e != nil {

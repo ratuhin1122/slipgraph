@@ -162,3 +162,46 @@ Frontend checks were not repeated, because no frontend file changed.
   briefs and search the contract says characters. Fixing this needs a migration.
 - The 64 KiB JSON body limit refuses some long non-ASCII task descriptions that the
   contract's 32000 characters allow.
+
+## Phase 4: error handling
+
+### Added
+
+- `TestDatabaseOutageGivesSafeErrors`: with the database gone, every endpoint that
+  needs it returns the same generic 500 and leaves cookies alone.
+- `TestFailedLookupDoesNotSignAnyoneOut`: a lookup that fails partway through a request.
+- `TestFailedWritesLeaveNothingBehind`: for every endpoint that changes data, the last
+  write fails; no row, account or recording file may remain.
+- `TestRedisOutageOnlyDelaysNotifications`, `TestDatabaseErrorDoesNotDiscardAnApproval`
+  and `TestOneWorkspacesFaultDoesNotStopOthers`.
+- `TestBadModelResponsesChangeNothing`: 13 kinds of timeout, failure and invalid output.
+- `TestCrashedWorkerJobsFailCleanly`: agent run, transcription and question.
+
+### Bugs found and fixed
+
+Each test below failed on the Phase 3 code and passes now.
+
+| Bug | Reproducing test |
+|---|---|
+| While Redis was down, a failed chat notification rolled back the whole event batch, so approved proposals were not applied and audit records were not written | `TestRedisOutageOnlyDelaysNotifications` |
+| A temporary database error permanently failed an approved proposal | `TestDatabaseErrorDoesNotDiscardAnApproval` |
+| A database error during login, refresh or any signed-in request returned 401, as if the user were signed out | `TestFailedLookupDoesNotSignAnyoneOut` |
+| A fault in one workspace stopped agent and search jobs for every workspace after it | `TestOneWorkspacesFaultDoesNotStopOthers` |
+
+### Known limits
+
+- The retry of a failed event can reach a consumer after newer events.
+- The API and worker refuse to start while the database or Redis is unreachable.
+
+### Results
+
+Phases 4 and 5 were checked together, on the exact files of both commits.
+
+| Check | Result |
+|---|---|
+| `go vet`, unit tests with `-race`, golangci-lint, database integration | Pass |
+| Auth integration, 46 tests | 45 pass, 1 intentional skip |
+| Same suite with application workspace filters removed | 45 pass, 1 intentional skip |
+
+An earlier run hit the 20-minute limit because other heavy tests ran beside it.
+Frontend checks were not repeated, because no frontend file changed.

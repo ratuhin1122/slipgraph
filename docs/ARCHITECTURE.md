@@ -39,7 +39,11 @@ budgets, and expiring presence. Message bodies remain in Postgres.
 5. **Transactional events.** Business mutations and `app.events` outbox records
    commit together. The dispatcher locks scoped batches with SKIP LOCKED, rechecks
    service identity, and commits consumer effects, delivery receipts, and publication
-   together. Retries provide at-least-once delivery with idempotent consumers.
+   together. Retries provide at-least-once delivery with idempotent consumers. Each
+   consumer runs in a savepoint: a failure undoes and retries only that consumer's work,
+   so an outage of one, such as Redis for chat fanout, never delays audit records or
+   approved changes. A consumer rests until the next pass after three failures. A
+   retried event can therefore reach a consumer after newer events.
    Audit records every event. Risk coalesces superseded graph versions and emits
    `risk.assessed`; it never changes task dates automatically.
 6. **Human-approved proposals.** Agents may only create validated pending proposals.

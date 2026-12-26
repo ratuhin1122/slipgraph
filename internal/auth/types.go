@@ -92,6 +92,16 @@ func (s *Service) identityTx(ctx context.Context, fn func(pgx.Tx) error) error {
 	return tx.Commit(ctx)
 }
 
+// Missing returns absent when err means that a row does not exist. Any other
+// database error is returned unchanged: an outage must never look like a missing
+// record or a refused permission, which callers treat as final.
+func Missing(err, absent error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return absent
+	}
+	return err
+}
+
 // InTenant re-verifies the session's membership inside the transaction and holds
 // a row lock until commit, so concurrent revocation cannot race a policy decision.
 func (s *Service) InTenant(ctx context.Context, session Session, action policy.Action, owner string, fn func(database.TenantTx, policy.Actor) error) error {
@@ -103,11 +113,11 @@ func (s *Service) InTenant(ctx context.Context, session Session, action policy.A
 		}
 		var sessionID uuid.UUID
 		if err := tx.QueryRow(ctx, `SELECT id FROM identity.sessions WHERE id=$1 AND user_id=$2 AND workspace_id=$3 AND kind='human' AND revoked_at IS NULL AND expires_at>$4 FOR UPDATE`, session.ID, session.User.ID, session.WorkspaceID, s.now()).Scan(&sessionID); err != nil {
-			return ErrUnauthenticated
+			return Missing(err, ErrUnauthenticated)
 		}
 		var role policy.Role
 		if err := tx.QueryRow(ctx, `SELECT role FROM app.members WHERE workspace_id=$1 AND user_id=$2 FOR SHARE`, session.WorkspaceID, session.User.ID).Scan(&role); err != nil {
-			return ErrUnauthenticated
+			return Missing(err, ErrUnauthenticated)
 		}
 		actor := session.Actor()
 		actor.Role = role

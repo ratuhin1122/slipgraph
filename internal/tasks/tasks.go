@@ -23,7 +23,7 @@ func owner(ctx context.Context, tx database.TenantTx, task uuid.UUID, target *uu
 	if target != nil {
 		var member uuid.UUID
 		if err := tx.QueryRow(ctx, `SELECT m.id FROM app.members m JOIN app.objects o ON o.workspace_id=m.workspace_id AND o.id=m.id WHERE m.id=$1 AND m.workspace_id=$2 AND o.deleted_at IS NULL`, *target, tx.WorkspaceID()).Scan(&member); err != nil {
-			return auth.ErrNotFound
+			return auth.Missing(err, auth.ErrNotFound)
 		}
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM app.links WHERE from_object=$1 AND workspace_id=$2 AND link_type='owned_by'`, task, tx.WorkspaceID()); err != nil {

@@ -94,6 +94,10 @@ func (b *Broker) publish(ctx context.Context, key string, value Notice) error {
 	if err != nil {
 		return err
 	}
+	// Fan-out runs inside the dispatcher's transaction, so an unreachable Redis
+	// must fail quickly instead of holding that transaction's locks.
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
 	return b.Redis.Publish(ctx, key, data).Err()
 }
 

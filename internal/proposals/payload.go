@@ -124,7 +124,7 @@ func member(ctx context.Context, tx database.TenantTx, id *uuid.UUID) error {
 	var found uuid.UUID
 	err := tx.QueryRow(ctx, `SELECT m.id FROM app.members m JOIN app.objects o ON o.workspace_id=m.workspace_id AND o.id=m.id WHERE m.workspace_id=$1 AND m.id=$2 AND o.deleted_at IS NULL`, tx.WorkspaceID(), id).Scan(&found)
 	if err != nil {
-		return auth.ErrNotFound
+		return auth.Missing(err, auth.ErrNotFound)
 	}
 	return nil
 }

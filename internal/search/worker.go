@@ -323,6 +323,8 @@ func (r *Runner) Tick(ctx context.Context) error {
 	if e != nil {
 		return e
 	}
+	// A fault in one workspace is reported without stopping the others.
+	var failures []error
 	for _, a := range actors {
 		if e = r.authorized(ctx, a); e != nil {
 			return e
@@ -377,7 +379,8 @@ func (r *Runner) Tick(ctx context.Context) error {
 			return nil
 		})
 		if e != nil {
-			return e
+			failures = append(failures, e)
+			continue
 		}
 		for _, id := range index {
 			if e := r.Index(ctx, a, id); e != nil && !errors.Is(e, pgx.ErrNoRows) && r.Logger != nil {
@@ -390,7 +393,7 @@ func (r *Runner) Tick(ctx context.Context) error {
 			}
 		}
 	}
-	return nil
+	return errors.Join(failures...)
 }
 func (r *Runner) Run(ctx context.Context) {
 	if r.Embedder == nil {

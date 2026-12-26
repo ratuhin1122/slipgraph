@@ -161,18 +161,21 @@ func (s *Service) Login(ctx context.Context, email, password, oldToken string) (
 	}
 	var workspace uuid.UUID
 	if err = s.pool.QueryRow(ctx, `SELECT workspace_id FROM identity.memberships WHERE user_id=$1 ORDER BY created_at,id LIMIT 1`, user.ID).Scan(&workspace); err != nil {
-		return result, ErrUnauthenticated
+		return result, Missing(err, ErrUnauthenticated)
 	}
 	err = database.WithTenant(ctx, s.pool, workspace, func(tx database.TenantTx) error {
 		// Recheck the credential under lock so a concurrent reset cannot issue a
 		// fresh session using a password that was just revoked.
 		var stillCurrent bool
-		if err := tx.QueryRow(ctx, `SELECT password_hash=$2 AND (locked_until IS NULL OR locked_until<=$3) FROM identity.credentials WHERE user_id=$1 FOR SHARE`, user.ID, passwordHash, s.now()).Scan(&stillCurrent); err != nil || !stillCurrent {
+		if err := tx.QueryRow(ctx, `SELECT password_hash=$2 AND (locked_until IS NULL OR locked_until<=$3) FROM identity.credentials WHERE user_id=$1 FOR SHARE`, user.ID, passwordHash, s.now()).Scan(&stillCurrent); err != nil {
+			return Missing(err, ErrUnauthenticated)
+		}
+		if !stillCurrent {
 			return ErrUnauthenticated
 		}
 		var role policy.Role
 		if err := tx.QueryRow(ctx, `SELECT role FROM app.members WHERE user_id=$1 AND workspace_id=$2 FOR SHARE`, user.ID, workspace).Scan(&role); err != nil {
-			return ErrUnauthenticated
+			return Missing(err, ErrUnauthenticated)
 		}
 		actor := policy.Actor{ID: user.ID.String(), WorkspaceID: workspace.String(), Role: role}
 		if !policy.Can(ctx, actor, policy.SessionWrite, policy.Resource{WorkspaceID: workspace.String(), OwnerID: user.ID.String()}) {

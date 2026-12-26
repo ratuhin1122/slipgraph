@@ -143,8 +143,11 @@ func (g *GitHub) Receive(ctx context.Context, routing, delivery, event, signatur
 		return auth.ErrNotFound
 	}
 	actor, e := g.Auth.BoundConsumer(ctx, target.Workspace, target.Consumer)
-	if e != nil {
+	if errors.Is(e, auth.ErrForbidden) {
 		return auth.ErrNotFound
+	}
+	if e != nil {
+		return e
 	}
 	if !policy.Can(ctx, actor, policy.IntegrationReceive, policy.Resource{WorkspaceID: target.Workspace.String()}) {
 		return auth.ErrForbidden
@@ -164,7 +167,7 @@ func (g *GitHub) Receive(ctx context.Context, routing, delivery, event, signatur
 		var repoID int64
 		var repoName string
 		if e := tx.QueryRow(ctx, `SELECT webhook_cipher,repository_id,repository FROM app.github_connections WHERE workspace_id=$1 AND id=$2 AND connected AND route_hash=$3 FOR SHARE`, tx.WorkspaceID(), target.Connection, digest(routing)).Scan(&secretCipher, &repoID, &repoName); e != nil {
-			return auth.ErrNotFound
+			return auth.Missing(e, auth.ErrNotFound)
 		}
 		secret, e := unseal(g.Config.Key, binding(tx.WorkspaceID(), target.Connection, "webhook"), secretCipher)
 		if e != nil {

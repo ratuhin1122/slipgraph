@@ -115,7 +115,7 @@ func (s *Service) Refresh(ctx context.Context, access, refresh, csrf string) (pa
 	var revoked *time.Time
 	err := s.pool.QueryRow(ctx, `SELECT id,user_id,workspace_id,family_id,refresh_expires_at,revoked_at FROM identity.sessions WHERE refresh_hash=$1 AND kind='human'`, tokenHash(refresh)).Scan(&sessionID, &userID, &workspace, &family, &expiry, &revoked)
 	if err != nil {
-		return result, ErrUnauthenticated
+		return result, Missing(err, ErrUnauthenticated)
 	}
 	if revoked != nil {
 		_, err := s.pool.Exec(ctx, `UPDATE identity.sessions SET revoked_at=$3 WHERE user_id=$1 AND family_id=$2 AND revoked_at IS NULL`, userID, family, s.now())
@@ -132,14 +132,14 @@ func (s *Service) Refresh(ctx context.Context, access, refresh, csrf string) (pa
 		var user User
 		user.ID = userID
 		if err := tx.QueryRow(ctx, `SELECT role FROM app.members WHERE user_id=$1 AND workspace_id=$2 FOR SHARE`, userID, workspace).Scan(&role); err != nil {
-			return ErrUnauthenticated
+			return Missing(err, ErrUnauthenticated)
 		}
 		if !policy.Can(ctx, policy.Actor{ID: userID.String(), WorkspaceID: workspace.String(), Role: role}, policy.SessionWrite, policy.Resource{WorkspaceID: workspace.String(), OwnerID: userID.String()}) {
 			return ErrForbidden
 		}
 		var changed uuid.UUID
 		if err := tx.QueryRow(ctx, `UPDATE identity.sessions SET revoked_at=$3 WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL AND refresh_expires_at>$3 RETURNING id`, sessionID, userID, s.now()).Scan(&changed); err != nil {
-			return ErrUnauthenticated
+			return Missing(err, ErrUnauthenticated)
 		}
 		if err := tx.QueryRow(ctx, `SELECT email,display_name FROM identity.users WHERE id=$1`, userID).Scan(&user.Email, &user.DisplayName); err != nil {
 			return err

@@ -136,7 +136,7 @@ func sourceContent(ctx context.Context, tx database.TenantTx, a policy.Actor, id
 	for _, id := range ids {
 		var kind string
 		if err := tx.QueryRow(ctx, `SELECT type FROM app.objects WHERE workspace_id=$1 AND id=$2 AND deleted_at IS NULL`, tx.WorkspaceID(), id).Scan(&kind); err != nil {
-			return nil, auth.ErrNotFound
+			return nil, auth.Missing(err, auth.ErrNotFound)
 		}
 		var text string
 		switch kind {

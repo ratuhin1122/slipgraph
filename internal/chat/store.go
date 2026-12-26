@@ -224,7 +224,7 @@ func references(ctx context.Context, tx database.TenantTx, actor policy.Actor, i
 		seen[member] = true
 		var found uuid.UUID
 		if err := tx.QueryRow(ctx, `SELECT m.id FROM app.members m JOIN app.objects o ON o.id=m.id AND o.workspace_id=m.workspace_id WHERE m.workspace_id=$1 AND m.id=$2 AND o.deleted_at IS NULL`, tx.WorkspaceID(), member).Scan(&found); err != nil {
-			return auth.ErrNotFound
+			return auth.Missing(err, auth.ErrNotFound)
 		}
 		if err := addLink(ctx, tx, id, member, "mentions"); err != nil {
 			return err
@@ -236,7 +236,7 @@ func references(ctx context.Context, tx database.TenantTx, actor policy.Actor, i
 		}
 		var found uuid.UUID
 		if err := tx.QueryRow(ctx, `SELECT t.id FROM app.tasks t JOIN app.objects o ON o.id=t.id AND o.workspace_id=t.workspace_id JOIN app.links l ON l.from_object=t.id AND l.workspace_id=t.workspace_id AND l.link_type='belongs_to' JOIN app.projects p ON p.id=l.to_object AND p.workspace_id=t.workspace_id JOIN app.objects po ON po.id=p.id AND po.workspace_id=p.workspace_id WHERE t.workspace_id=$1 AND t.id=$2 AND o.deleted_at IS NULL AND po.deleted_at IS NULL`, tx.WorkspaceID(), task).Scan(&found); err != nil {
-			return auth.ErrNotFound
+			return auth.Missing(err, auth.ErrNotFound)
 		}
 		if err := addLink(ctx, tx, id, task, "references"); err != nil {
 			return err

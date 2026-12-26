@@ -57,6 +57,12 @@ The migration version table remains inaccessible infrastructure metadata.
 - Worker: only authenticated service scopes; recheck revocation/expiry/policy per
   batch. Untrusted event references cannot select another workspace. Receipt,
   effects, and outbox publication share a transaction; retries are idempotent.
+  A failing consumer cannot hold back audit or any other consumer
+  (`TestRedisOutageOnlyDelaysNotifications`).
+- Only a missing row counts as missing, signed out or forbidden (`auth.Missing`). Other
+  database errors return a generic 500 and are retried by workers, so an outage cannot
+  sign a user out or discard an approval (`TestFailedLookupDoesNotSignAnyoneOut`,
+  `TestDatabaseErrorDoesNotDiscardAnApproval`).
 - Migration/administration: owner/admin secrets never mounted in runtime containers.
   Append-only triggers resist ordinary writes, not a malicious database administrator
   able to disable triggers or rewrite trusted audit heads. Export trusted heads to

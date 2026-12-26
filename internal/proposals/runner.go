@@ -327,6 +327,8 @@ func (r *Runner) Tick(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// A fault in one workspace is reported without stopping the others.
+	var failures []error
 	for _, actor := range actors {
 		var ids []uuid.UUID
 		err := r.Store.Auth.InConsumer(ctx, actor, func(tx database.TenantTx) error {
@@ -408,7 +410,8 @@ func (r *Runner) Tick(ctx context.Context) error {
 			return rows.Err()
 		})
 		if err != nil {
-			return err
+			failures = append(failures, err)
+			continue
 		}
 		for _, id := range ids {
 			if err := r.Process(ctx, actor, id); err != nil && ctx.Err() == nil && r.Logger != nil {
@@ -416,7 +419,7 @@ func (r *Runner) Tick(ctx context.Context) error {
 			}
 		}
 	}
-	return nil
+	return errors.Join(failures...)
 }
 func (r *Runner) Run(ctx context.Context) {
 	timer := time.NewTicker(2 * time.Second)
