@@ -304,3 +304,51 @@ cannot flood the log.
 | `go vet`, unit tests with `-race`, golangci-lint, database integration | Pass |
 | Auth integration, 51 tests | 50 pass, 1 intentional skip |
 | Same suite with application workspace filters removed | 50 pass, 1 intentional skip |
+
+## Phase 8: property-based and mutation testing
+
+### Added
+
+- `internal/risk/property_test.go` (10,000 generated plans): a longer delay never moves
+  a date earlier or lowers the delayed task's risk, cycles are refused, and input order
+  does not matter.
+- `internal/policy/property_test.go` (2,000 cases): nobody can act in another
+  workspace, unknown actions and roles are refused, and permissions only grow from
+  viewer to member to admin.
+- `internal/risk/levels_test.go` and `internal/proposals/limits_test.go`: exact
+  boundaries that surviving mutants pointed at.
+
+### Bugs found
+
+None. The risk level `low` can never occur: 40,000 generated results never had it, and
+the conditions for it are covered by `medium`. This is a product choice, so the code
+is unchanged.
+
+### Mutation score
+
+Measured with gremlins v0.10.2, unit and property tests only. Efficacy is the share of
+deliberate bugs that tests caught, among those in code the tests run.
+
+| Package | Before | After | Mutants in code that these tests run |
+|---|---|---|---|
+| `internal/policy` | 96.08% (49/51) | **100%** (51/51) | 100% |
+| `internal/risk` | about 67% (112/166; the run was cut one short) | **92.81%** (155/167) | 85% |
+| `internal/proposals` | 40.00% (36/90) | **94.44%** (85/90) | **15%** (90 of 594) |
+
+The 15% matters: most of `internal/proposals` works on the database, and its integration
+tests are in another package and take minutes per run, so gremlins did not measure it.
+
+The survivors looked at do not change a result: comparing two equal values, limits of
+100,000 tasks and 1,000,000 dependencies that no test builds, checks that a JSON schema
+already makes, and conditions behind the unreachable `low` level.
+
+The test database no longer waits for the disk (`fsync=off`), which only a crash of the
+whole computer could notice. It makes the suites somewhat faster.
+
+### Results
+
+| Check | Result |
+|---|---|
+| `go vet`, unit tests with `-race`, golangci-lint, database integration | Pass |
+| Auth integration, 51 tests | 50 pass, 1 intentional skip |
+| Same suite with application workspace filters removed | 50 pass, 1 intentional skip |

@@ -30,6 +30,7 @@ type Fixture struct {
 	Admin    *pgx.Conn
 	DSN      string
 	AdminDSN string
+	OwnerDSN string
 }
 
 // server is one migrated Postgres per test program. Each test gets its own copy of
@@ -65,6 +66,10 @@ func start(ctx context.Context, request testcontainers.ContainerRequest) (string
 	return host + ":" + port.Port(), nil
 }
 
+// unflushed skips waiting for the disk. Only a crash of the whole machine could lose
+// data, and these databases do not outlive the test program.
+var unflushed = []string{"postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"}
+
 func startPostgres() (server, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
@@ -87,7 +92,7 @@ func startPostgres() (server, error) {
 	for _, name := range []string{"owner", "app"} {
 		files = append(files, testcontainers.ContainerFile{Reader: strings.NewReader(s.passwords[name]), ContainerFilePath: "/run/" + name + "/" + name + "_password", FileMode: 0o444})
 	}
-	s.address, err = start(ctx, testcontainers.ContainerRequest{Image: "pgvector/pgvector:pg16", ExposedPorts: []string{"5432/tcp"}, Env: map[string]string{"POSTGRES_PASSWORD": s.passwords["postgres"], "POSTGRES_DB": "slipgraph", "POSTGRES_USER": "postgres"}, Files: files, WaitingFor: wait.ForLog("database system is ready to accept connections").WithOccurrence(2).WithStartupTimeout(2 * time.Minute)})
+	s.address, err = start(ctx, testcontainers.ContainerRequest{Image: "pgvector/pgvector:pg16", Cmd: unflushed, ExposedPorts: []string{"5432/tcp"}, Env: map[string]string{"POSTGRES_PASSWORD": s.passwords["postgres"], "POSTGRES_DB": "slipgraph", "POSTGRES_USER": "postgres"}, Files: files, WaitingFor: wait.ForLog("database system is ready to accept connections").WithOccurrence(2).WithStartupTimeout(2 * time.Minute)})
 	if err != nil {
 		return s, err
 	}
@@ -166,5 +171,5 @@ func New(t *testing.T) *Fixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = admin.Close(context.Background()) })
-	return &Fixture{Pool: pool, Admin: admin, DSN: s.dsn("slipgraph_app", name), AdminDSN: s.dsn("postgres", name)}
+	return &Fixture{Pool: pool, Admin: admin, DSN: s.dsn("slipgraph_app", name), AdminDSN: s.dsn("postgres", name), OwnerDSN: s.dsn("slipgraph_owner", name)}
 }
