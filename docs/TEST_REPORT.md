@@ -569,3 +569,9 @@ The first run on GitHub, for commit `fee88d7`, failed in two jobs.
 not reach: Docker refuses a chosen container address on a network without a set subnet.
 `deploy/ci-network.yml` now sets one, for CI only. With these fixes, all steps of the
 `compose` job passed on a separate local stack.
+
+The second run, for commit `a6bc3a2`, passed `mutation` and the search test, then failed in
+`compose` at the final audit check. The check read the audit record before the worker,
+which writes about once a second, had added the rows. With the worker paused, the old
+script failed with the same error while the record was valid with 0 rows. The script now
+waits up to 30 tries for the rows, and still fails at once if the record is ever invalid.
