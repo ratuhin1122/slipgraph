@@ -8,10 +8,10 @@ the downstream schedule, explains the launch risk, and proposes date changes for
 a human to review. The risk engine is deterministic; model output has no direct
 business-write tools.
 
-[![Slipgraph demo video: one late task moves the schedule, risky tasks are marked on the board, and changes wait for approval](docs/assets/slipgraph-demo.webp)](docs/assets/slipgraph-demo.mp4)
+![Slipgraph demo video: one late task moves the schedule, risky tasks are marked on the board, and changes wait for approval](docs/assets/slipgraph-demo.webp)
 
-**[Watch the 29-second demo with sound](docs/assets/slipgraph-demo.mp4)**. It animates
-real screenshots of the app running on fictional demo data.
+**[Download the 29-second demo with sound](https://github.com/slipgraph/slipgraph/raw/main/docs/assets/slipgraph-demo.mp4)**
+(MP4, 2.7 MB). It animates real screenshots of the app running on fictional demo data.
 
 ### A delay, step by step
 
