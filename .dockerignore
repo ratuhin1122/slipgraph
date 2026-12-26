@@ -9,3 +9,4 @@ coverage*
 
 # Local synthetic accounts, private manifests and raw captures
 .showcase/
+.release/

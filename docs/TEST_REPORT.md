@@ -421,3 +421,37 @@ the page snapshots Playwright records.
 | `promtool` check and rule tests, Prometheus 3.7.3 | Pass, 12 rules |
 | Real Prometheus with the running stack | Read the API and worker; all 12 rules healthy. `/metrics` on the web and API ports: 404 |
 | Worker stopped on purpose | `ServiceDown` and `QueueMetricsStale` became pending within 45 seconds; not watched until they fired |
+
+## Phase 11: deployment, rollback and backups
+
+### Added
+
+- `scripts/release.py`: `build` makes a versioned image that never changes; `deploy` backs
+  up, migrates, then replaces the worker, API and web server one at a time, each only
+  after the last is healthy; `rollback` returns to the previous version.
+- `migrate down-to VERSION`, and `TestMigrationsGoDownAndUpAgain`: each of the ten
+  migrations is undone and applied again, and the schema must be identical each time.
+- `TestNewMigrationsOnlyAdd`: a new migration may not remove or rename anything unless
+  its file is named `_contract_`.
+- `docs/ROLLBACK.md`, `make restore-drill` and `scripts/release_drill.py`.
+
+### Results (2026-12-26)
+
+| Check | Result |
+|---|---|
+| `scripts/release_drill.py` | Pass, 228 s: deployed 1.0.0 and 1.1.0; 1.2.0 with a broken API was refused and 1.1.0 put back by itself; rolled back to 1.0.0 |
+| `scripts/restore_drill.py` (what `make restore-drill` runs) | Pass, 122 s, of which 54 s to restore |
+| - row counts | Same in all 33 tables |
+| - row-level security | Enabled and forced on every tenant table; the application role read each workspace only when working for it |
+| - sign-in and `slipgraph audit verify` on the restored system | Pass, 8 audit entries |
+
+A database dump alone is not a usable backup. Without the `auth_key` file, everyone is
+signed out and the worker silently skips every workspace. The runbook lists what to keep.
+
+Not tested: a deploy under user traffic, more than one server, a large database, and
+whether an old release can really run on a newer schema: there is only one schema so far.
+
+| Check | Result |
+|---|---|
+| Migration cycle test; `go vet`, unit tests with `-race`, golangci-lint, database integration | Pass |
+| Auth integration, 54 tests, normal and RLS-only mode | 53 pass, 1 intentional skip, in each |
