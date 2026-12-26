@@ -268,3 +268,39 @@ In the first run, with four test programs at once, one sign-in in
 `TestEveryEndpointForEveryRole` returned 500. The computer was so overloaded that a
 password check took over 10 seconds, and Postgres then closed the idle transaction.
 All 24 tests of that half passed when run again without the overload.
+
+## Phase 7: audit log
+
+### Added
+
+- `TestAuditRecordsWhoChangedWhat`: proposal created, rejected, expired, approved and
+  executed; joining and role changes; sign-ins, wrong passwords and lockout. Each row
+  is checked for actor and before/after.
+- `TestAuditTamperingIsDetected`: the application role cannot change, delete, truncate
+  or disable the log. With full database control, a changed event, actor, detail or time
+  and a removed row are each reported by the real `slipgraph audit verify` command.
+- `TestSecretsStayOutOfLogsAndAudit`: passwords, session and CSRF tokens, invitations,
+  query strings and email addresses appear in neither the log nor the audit data.
+
+### Bugs found and fixed
+
+| Bug | Reproducing test |
+|---|---|
+| Failed sign-ins and account lockouts left no audit record | `TestAuditRecordsWhoChangedWhat` |
+
+Attempts for unknown email addresses are not recorded, because they belong to no
+workspace. Attempts on an account that is already locked add no rows, so an attacker
+cannot flood the log.
+
+### Known limits
+
+- Deleting the newest rows together with the stored chain head cannot be detected from
+  the database alone. The threat model asks operators to export heads elsewhere.
+
+### Results
+
+| Check | Result |
+|---|---|
+| `go vet`, unit tests with `-race`, golangci-lint, database integration | Pass |
+| Auth integration, 51 tests | 50 pass, 1 intentional skip |
+| Same suite with application workspace filters removed | 50 pass, 1 intentional skip |

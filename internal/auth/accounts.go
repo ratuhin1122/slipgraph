@@ -124,7 +124,7 @@ func (s *Service) Login(ctx context.Context, email, password, oldToken string) (
 	var passwordHash string
 	var failed int
 	var locked *time.Time
-	authenticated := false
+	authenticated, refused, lockedNow := false, false, false
 	err = s.identityTx(ctx, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `SELECT u.id,u.email,u.display_name,c.password_hash,c.failed_attempts,c.locked_until FROM identity.users u JOIN identity.credentials c ON c.user_id=u.id WHERE u.email=$1 FOR UPDATE OF c`, email).Scan(&user.ID, &user.Email, &user.DisplayName, &passwordHash, &failed, &locked)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -145,7 +145,9 @@ func (s *Service) Login(ctx context.Context, email, password, oldToken string) (
 				expiry := s.now().Add(15 * time.Minute)
 				until = &expiry
 				failed = 0
+				lockedNow = true
 			}
+			refused = true
 			_, err = tx.Exec(ctx, `UPDATE identity.credentials SET failed_attempts=$2,locked_until=$3 WHERE user_id=$1`, user.ID, failed, until)
 			return err
 		}
@@ -156,12 +158,21 @@ func (s *Service) Login(ctx context.Context, email, password, oldToken string) (
 	if err != nil {
 		return result, err
 	}
-	if !authenticated {
+	if !authenticated && !refused {
 		return result, ErrUnauthenticated
 	}
 	var workspace uuid.UUID
 	if err = s.pool.QueryRow(ctx, `SELECT workspace_id FROM identity.memberships WHERE user_id=$1 ORDER BY created_at,id LIMIT 1`, user.ID).Scan(&workspace); err != nil {
 		return result, Missing(err, ErrUnauthenticated)
+	}
+	if refused {
+		// The lockout bounds these records: attempts on a locked account add none.
+		if err = database.WithTenant(ctx, s.pool, workspace, func(tx database.TenantTx) error {
+			return events.Write(ctx, tx, workspace, user.ID, "auth.login_failed", events.Payload{After: map[string]bool{"locked": lockedNow}})
+		}); err != nil {
+			return result, err
+		}
+		return result, ErrUnauthenticated
 	}
 	err = database.WithTenant(ctx, s.pool, workspace, func(tx database.TenantTx) error {
 		// Recheck the credential under lock so a concurrent reset cannot issue a
