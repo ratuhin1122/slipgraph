@@ -5,6 +5,76 @@ Host: Windows 11, 8 CPUs, 8 GB RAM, Go 1.27.0, Node 24.11.1, Docker 29.9.2.
 `make` is not installed on this host, so Makefile commands were run directly.
 The project rules followed are in `AGENTS.md`; there is no `CLAUDE.md`.
 
+## Summary (2026-12-26, branch `test/full-verification`)
+
+All phases, 0 to 12, were carried out, and the last full run passed. **CI itself has not
+run:** nothing was pushed. Its new steps were run on the development computer instead,
+except where "Gaps" says otherwise.
+
+| | Before | Now |
+|---|---|---|
+| Integration tests of the application, each also run with only row-level security in place | 15 | 53 |
+| Browser flow steps | 0 | 9 |
+| Property tests, alert rule tests, migration down/up test, deploy and restore drills | none | added |
+
+One more integration test, the opt-in 100,000-item search benchmark, is always skipped.
+
+| Phase | Tests and tools added | Bugs fixed |
+|---|---|---|
+| 0 Baseline | - | Vulnerable npm packages |
+| 1 Sign-in and permissions | 68 operations x 5 callers, 7 HTTP test groups | 1 |
+| 2 Tenant isolation | 4 tests, 1 extended | 0 |
+| 3 Input validation | 5 tests, 2 fuzz targets | 4 |
+| 4 Error handling | 8 tests | 4 |
+| 5 Retries | 5 tests | 0 |
+| 6 Agent safety | 2 tests | 0 |
+| 7 Audit log | 3 tests | 1 |
+| 8 Property and mutation | 7 property tests, boundary tests | 0 |
+| 9 User flows | 9 browser steps | 0 |
+| 10 Metrics and alerts | 4 tests, 12 tested alert rules | 1 |
+| 11 Deployment | 3 tests, 2 drills | 0 |
+| 12 CI | CI jobs; one hidden test added to Git | 1 |
+
+Each phase below names its bugs and the test that reproduces each one. The most serious:
+while Redis was down, one failed chat notification stopped approved changes from being
+applied; and a brief database fault permanently failed an approved change.
+
+**Mutation score:** policy 96% to 100%, risk about 67% to 93%, proposals 40% to 94%. The
+proposals figure covers only the 15% of that package that fast tests reach.
+
+### Decisions for you
+
+1. **Default model budget.** 1 USD a day per workspace runs out after about one plan and
+   one delay message, because worst-case prices are reserved and never given back.
+2. **Go 1.27.0 on the development computer** has 19 known vulnerabilities. Update to
+   1.27.5 or later. CI and the Docker image are not affected.
+3. **The `low` risk level can never occur.**
+4. **No audit-log page exists;** admins can only check that the record is intact.
+5. **No alert reaches anyone** until an Alertmanager is configured.
+
+### Flaky tests
+
+- One sign-in in `TestEveryEndpointForEveryRole` failed once with a 500, with four heavy
+  test programs running at once. It has not recurred in the eleven runs since, with at
+  most two.
+- Once, testcontainers could not find Docker when three programs started together.
+
+### Gaps and risks
+
+- Not run: the new CI jobs on GitHub's runners (Linux, Go 1.26), and Playwright's own
+  Chromium (installed Chrome was used).
+- No real model, transcription or GitHub service was contacted, so real model quality and
+  resistance to prompt injection are unproven. The tests prove that a hostile model can
+  only suggest changes.
+- No load test. The deploy drill had no user traffic, one server and an empty database.
+- Password reset has no HTTP endpoint and comments do not exist, so neither has such tests.
+- Long non-English text is refused early in chat, briefs and search (Phase 3).
+- A retried event can arrive after newer ones (Phase 4). An over-budget workspace retries
+  its indexing jobs every second (Phase 10).
+- Deleting the newest audit rows together with the stored chain head cannot be detected
+  unless heads are exported elsewhere (Phase 7).
+- Backups are not scheduled or encrypted by these scripts.
+
 ## Phase 0: baseline (2026-12-25, commit 2fc2e86)
 
 | Check | Result |
@@ -265,8 +335,9 @@ None.
 | Same suite with application workspace filters removed | 47 pass, 1 intentional skip |
 
 In the first run, with four test programs at once, one sign-in in
-`TestEveryEndpointForEveryRole` returned 500. The computer was so overloaded that a
-password check took over 10 seconds, and Postgres then closed the idle transaction.
+`TestEveryEndpointForEveryRole` returned 500 after 13 seconds; it normally takes far less than one. The computer was
+overloaded, and the likely cause is a password check outlasting the 10-second database
+limit. The server log was not kept, so this is not confirmed.
 All 24 tests of that half passed when run again without the overload.
 
 ## Phase 7: audit log
@@ -455,3 +526,31 @@ whether an old release can really run on a newer schema: there is only one schem
 |---|---|
 | Migration cycle test; `go vet`, unit tests with `-race`, golangci-lint, database integration | Pass |
 | Auth integration, 54 tests, normal and RLS-only mode | 53 pass, 1 intentional skip, in each |
+
+## Phase 12: CI and final checks
+
+### Added to CI
+
+Longer property runs, 30 seconds of each fuzz target, mutation score floors (policy 95%,
+risk 88%), alert rule tests, the browser flows, the deploy drill and the restore drill.
+The migration cycle runs with the database integration tests.
+
+### Found and fixed
+
+- `TestRegisteredRoutesMatchOpenAPI` compares the real routes with the API contract, and
+  the threat model relies on it, but it was never in Git: the ignore rule `coverage*`
+  also matched `coverage_test.go`. CI had never run it. It passes and is now included.
+
+### Results
+
+| Check | Result |
+|---|---|
+| CI file checked with actionlint; both Compose overlays valid | Pass |
+| Property tests with 2,000 cases each; mutation floor for policy | Pass |
+| Fuzzing, 30 s each | Pass: about 232,000 agent outputs and 409,000 webhooks |
+| Generated code matches the contract and schema | Pass, no changes |
+| gosec v2.30.0; govulncheck v1.9.0 on Go 1.27.5 | Pass, 0 issues; 0 affecting vulnerabilities |
+| CI's product, security, GitHub proxy and showcase smoke tests on a real stack | Pass |
+| Restore drill, second run | Pass, 101 s, of which 43 s to restore |
+| Final full run: vet, unit, lint, database integration, frontend checks | Pass |
+| Final full run: auth integration, 54 tests, normal and RLS-only mode | 53 pass, 1 intentional skip, in each |

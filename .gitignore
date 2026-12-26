@@ -4,6 +4,7 @@
 node_modules/
 web/dist/
 coverage*
+!coverage_test.go
 *.test
 *.exe
 bin/
@@ -17,3 +18,6 @@ __pycache__/
 # Database backups and deploy state
 .release/
 web/test-results/
+
+# Failing inputs saved by property tests, also while mutation tests break the code
+testdata/rapid/

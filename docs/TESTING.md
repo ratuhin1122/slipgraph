@@ -26,7 +26,7 @@ export COMPOSE_PROJECT_NAME=slipgraph-e2e
 export LLM_PROVIDER=mock TRANSCRIPTION_PROVIDER=mock EMBEDDING_PROVIDER=mock
 export LLM_DAILY_COST_MICROUSD=10000000   # the default budget ends partway through
 docker compose up --build -d --wait
-npx --prefix web playwright install chromium   # or set E2E_CHANNEL=chrome
+(cd web && npx playwright install chromium)   # or set E2E_CHANNEL=chrome
 npm --prefix web run test:e2e
 docker compose down --volumes
 ```
